@@ -1,10 +1,45 @@
+# Which copies start is set by COMPOSE_PROFILES in .env:
+#   COMPOSE_PROFILES=angel        Angel One only  -> http://localhost:8502
+#   COMPOSE_PROFILES=kite         Zerodha only    -> http://localhost:8503
+#   COMPOSE_PROFILES=angel,kite   both side by side
+#   COMPOSE_PROFILES=demo         demo data       -> http://localhost:8504
+x-app: &app
+  build: .
+  image: stock-tracker
+  env_file: .env
+  restart: unless-stopped
+
 services:
-  fno-live:
-    build: .
-    container_name: fno-live
+  angel:
+    <<: *app
+    profiles: ["angel"]
+    container_name: stock-tracker-angel
+    environment:
+      DATA_SOURCE: angel
     ports:
-      - "127.0.0.1:8502:8502"   # open http://localhost:8502
-    env_file: .env
+      - "127.0.0.1:8502:8502"
     volumes:
-      - ./data:/app/data        # caches + daily signal logs survive restarts
-    restart: unless-stopped
+      - ./data:/app/data            # caches + daily signal logs survive restarts
+
+  kite:
+    <<: *app
+    profiles: ["kite"]
+    container_name: stock-tracker-kite
+    environment:
+      DATA_SOURCE: kite
+      KITE_TOKEN_FILE: /app/data/kite_token.json   # written by kite_login.py on your Mac
+    ports:
+      - "127.0.0.1:8503:8502"
+    volumes:
+      - ./data-kite:/app/data
+
+  demo:
+    <<: *app
+    profiles: ["demo"]
+    container_name: stock-tracker-demo
+    environment:
+      DATA_SOURCE: demo
+    ports:
+      - "127.0.0.1:8504:8502"
+    volumes:
+      - ./data-demo:/app/data

@@ -42,7 +42,10 @@ class RateLimiter:
 
 
 class Angel:
-    def __init__(self):
+    key, label = "angel", "Angel One"
+    ws_limit = 1000  # Angel allows 1000 tokens per websocket session
+
+    def __init__(self, on_wait=None):
         self.api: Optional[SmartConnect] = None
         self.jwt = self.feed_token = None
         self.hist_limit = RateLimiter(1.0)   # adapts down to ~1 call / 6s if Angel throttles

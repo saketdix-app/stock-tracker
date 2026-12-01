@@ -9,3 +9,5 @@ logs/
 *.pyc
 .DS_Store
 .claude/settings.local.json
+data-kite/
+data-demo/

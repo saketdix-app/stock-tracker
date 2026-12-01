@@ -76,7 +76,7 @@ def card(label, value, sub="", sub_color=MUTED):
 def status_chip():
     s = engine.status
     if s == "live":
-        cls, txt = "live", "● LIVE · Angel One"
+        cls, txt = "live", f"● LIVE · {engine.source_label}"
     elif s == "demo":
         cls, txt = "demo", "● DEMO DATA"
     elif s == "error":
@@ -138,8 +138,12 @@ def header(title: str, refresh: int):
                     f'<span class="chip wait">{last}</span></div></div>', unsafe_allow_html=True)
         if engine.mode == "demo":
             st.markdown('<div class="banner demo">DEMO MODE: Yahoo data with SIMULATED open interest and no live '
-                        'feed. Do not trade on these signals. Set DATA_SOURCE=angel for live data.</div>',
+                        'feed. Do not trade on these signals. Set DATA_SOURCE=angel or kite for live data.</div>',
                         unsafe_allow_html=True)
+        if engine.status.startswith("Waiting for Kite login"):
+            st.warning("**Zerodha login needed.** Kite tokens expire every morning. On your Mac, run "
+                       "`./.venv/bin/python kite_login.py` and sign in on the Zerodha page that opens. "
+                       "This page picks up the new token within about 15 seconds.")
         p = engine.progress
         if engine.status != "error" and p["total"]:
             st.progress(p["done"] / p["total"], text=f'{p["step"]}: {p["done"]}/{p["total"]}')

@@ -9,3 +9,4 @@ logzero
 websocket-client
 yfinance>=0.2.40
 tzdata
+kiteconnect>=5.0

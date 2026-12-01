@@ -30,7 +30,7 @@ EXPLAIN = """
 🏔 new 52-week high, 💪 uptrend (price > 20 EMA > 50 DMA > 200 DMA), 📉 downtrend, 🔥 volume ≥ 2× normal,
 ⬆/⬇ gap of 2%+ at the open, ⚠ RSI overbought (≥75) or oversold (≤25).
 
-Daily history comes from Yahoo (completed sessions). Today's price, VWAP and volume come live from Angel One.
+Daily history comes from Yahoo (completed sessions). Today's price, VWAP and volume come live from your broker feed (Angel One or Zerodha Kite).
 """
 
 COLS = {"symbol": "Symbol", "ltp": "LTP", "chg_pct": "Chg %", "score": "Score", "view": "View",

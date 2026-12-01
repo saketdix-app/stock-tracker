@@ -1,6 +1,7 @@
 # Stock Tracker: NSE F&O and stock momentum dashboard
 
-A live dashboard for NSE, running locally on your Mac at **http://localhost:8502**. It uses live data from Angel One SmartAPI and NSE.
+A live dashboard for NSE, running locally on your Mac. It uses live data from **Angel One SmartAPI**, **Zerodha Kite Connect**,
+or **both side by side**, plus NSE.
 
 - **F&O Live**: BUY/SELL signals for about 218 F&O stocks (price move + 15m MACD cross + futures OI rise), charts and a market watch
 - **Stock Momentum**: a daily momentum score for every stock in 27 NSE indexes
@@ -8,9 +9,23 @@ A live dashboard for NSE, running locally on your Mac at **http://localhost:8502
 
 The app shows signals only and **places no orders**.
 
+## Choose a broker
+
+| Broker | Port | Docker (`COMPOSE_PROFILES` in `.env`) | Without Docker |
+|---|---|---|---|
+| Angel One (free API) | http://localhost:8502 | `angel` | `./run_live.sh` |
+| Zerodha Kite (paid Kite Connect plan) | http://localhost:8503 | `kite` | `./run_live.sh kite` |
+| Both side by side | 8502 and 8503 | `angel,kite` | run both commands, one per Terminal window |
+| Demo (no keys, **simulated** OI) | http://localhost:8504 | `demo` | `./run_live.sh demo` |
+
+Each copy is independent: its own login, data folder (`data/`, `data-kite/`, `data-demo/`) and signal log.
+The pages and signals are the same on both brokers. Zerodha's tokens expire every morning, so on trading days
+run `./.venv/bin/python kite_login.py` once and sign in (see [ENV_SETUP.md](ENV_SETUP.md#4-zerodha-kite-connect)).
+
 ## Quick start
 
-1. **Create `.env`** with your Angel One keys. **[ENV_SETUP.md](ENV_SETUP.md)** explains every value and where to get it.
+1. **Create `.env`** with the keys for the broker(s) you use, and set `COMPOSE_PROFILES`.
+   **[ENV_SETUP.md](ENV_SETUP.md)** explains every value and where to get it.
    ```bash
    cp .env.example .env
    ```
@@ -18,22 +33,18 @@ The app shows signals only and **places no orders**.
    ```bash
    docker compose up -d --build
    ```
-   or without Docker:
-   ```bash
-   ./run_live.sh
-   ```
-3. **Open http://localhost:8502** and use the left sidebar to switch pages. Live data arrives within about a minute.
+   or without Docker, using the commands in the table above.
+3. **Open the URL for your broker** and use the left sidebar to switch pages. The sidebar and the browser tab title
+   show which broker that copy uses. Live data arrives within about a minute.
 
 Docker commands:
 
 | Action | Command |
 |---|---|
-| Logs | `docker compose logs -f` |
+| Logs | `docker compose logs -f` (one broker: `docker compose logs -f kite`) |
 | Stop | `docker compose down` |
-| Restart | `docker compose restart` |
-| After code or `.env` changes | `docker compose up -d --build --force-recreate` |
-
-`DATA_SOURCE=demo` in `.env` runs the UI without keys, on Yahoo candles with **simulated** OI, for trying the UI only.
+| Restart | `docker compose restart` (one broker: `docker compose restart angel`) |
+| After code or `.env` changes | `docker compose up -d --build --force-recreate --remove-orphans` |
 
 ## Pages (left sidebar)
 
@@ -89,8 +100,9 @@ The score weights are not backtested.
 
 | What | Source |
 |---|---|
-| Live prices, VWAP, volume, futures OI | Angel One SmartAPI websocket (about 940 of the 1000 allowed tokens) |
-| 15m candles | Yahoo for a quick start, then replaced in the background by Angel candles |
+| Live prices, VWAP, volume, futures OI | Broker websocket. Angel One allows 1000 instruments (about 500 index stocks get live prices); Zerodha allows 3000 (all of them) |
+| 15m candles | Yahoo for a quick start, then replaced in the background by the broker's candles |
+| Instrument lists | Angel One scrip master / Zerodha's public instruments dump |
 | Previous-day futures OI | NSE F&O bhavcopy |
 | Index values, breadth | NSE `allIndices` |
 | Index constituents | NSE index CSVs |
@@ -101,8 +113,10 @@ The score weights are not backtested.
 | Path | What it is |
 |---|---|
 | `live/` | The dashboard (Streamlit). Entry point: `live/app.py` |
-| `Dockerfile`, `docker-compose.yml` | Docker setup (port 8502, bound to localhost only) |
-| `run_live.sh` | Runs the dashboard without Docker |
+| `live/angel.py`, `live/kite.py` | Broker data clients (same interface, so the rest of the app works with either) |
+| `kite_login.py` | Daily Zerodha login; saves the token to `data-kite/kite_token.json` |
+| `Dockerfile`, `docker-compose.yml` | Docker setup: one service per broker (`angel`, `kite`, `demo`), ports bound to localhost only |
+| `run_live.sh` | Runs the dashboard without Docker: `./run_live.sh [angel\|kite\|demo]` |
 | `.env.example`, [ENV_SETUP.md](ENV_SETUP.md) | Settings template and how to fill it in |
 
 ---
@@ -118,8 +132,8 @@ A simpler Streamlit app (`app.py`, `scanner.py`, `nse.py`). It scans F&O stocks 
 ```
 It opens at http://localhost:8501. The first run creates `.venv`.
 
-### Zerodha Kite broker (`broker.py`, `kite_login.py`)
-Paper trading by default (`BROKER_MODE=paper`, logged to `paper_trades.csv`).
+### Zerodha order code (`broker.py`)
+Not used by the dashboard, which never places orders. Paper trading by default (`BROKER_MODE=paper`, logged to `paper_trades.csv`).
 
 To place real Zerodha orders, all of these are needed:
 - `BROKER_MODE=kite`

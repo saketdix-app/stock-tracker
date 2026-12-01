@@ -5,3 +5,5 @@ __pycache__
 *.csv
 .kite_token.json
 .claude
+data-kite
+data-demo

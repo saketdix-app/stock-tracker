@@ -43,7 +43,6 @@ INDEX_FILES = {
 }
 MEMBERS_URL = "https://nsearchives.nseindia.com/content/indices/ind_{}list.csv"
 ALL_INDICES_URL = "https://www.nseindia.com/api/allIndices"
-WS_TOKEN_LIMIT = 1000  # Angel allows 1000 tokens per websocket session
 TZ = "Asia/Kolkata"
 
 

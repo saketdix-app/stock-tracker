@@ -210,7 +210,7 @@ def render(refresh: int):
         def status_panel():
             c = st.columns(4)
             c[0].markdown(card("Engine", engine.status), unsafe_allow_html=True)
-            c[1].markdown(card("Data source", engine.mode), unsafe_allow_html=True)
+            c[1].markdown(card("Data source", engine.source_label), unsafe_allow_html=True)
             c[2].markdown(card("Live feed", engine.ws_status), unsafe_allow_html=True)
             c[3].markdown(card("Ticks received", f"{engine.ticks:,}"), unsafe_allow_html=True)
             p = engine.progress

@@ -21,7 +21,7 @@ import pandas as pd
 
 from .config import CFG
 from .indicators import last_cross, macd
-from .cash import WS_TOKEN_LIMIT, CashMarket
+from .cash import CashMarket
 from .universe import Underlying, load_eq_tokens, load_universe
 
 log = logging.getLogger("engine")
@@ -160,20 +160,29 @@ class Engine:
             if self.mode == "demo":
                 self._seed_demo()
             else:
-                self._seed_angel()
+                self._seed_live()
             self.status = "live" if self.mode != "demo" else "demo"
             self.progress = {"step": "", "done": 0, "total": 0}
         except Exception as e:
             self.status = "error"
             self._err(f"Startup failed: {e}")
 
-    # ------------------------------------------------------------------ angel
-    def _seed_angel(self):
-        from .angel import EXCH_TYPE, Angel
+    # ------------------------------------------------------------------ live broker feed
+    @property
+    def source_label(self) -> str:
+        return {"angel": "Angel One", "kite": "Zerodha Kite", "demo": "Demo"}.get(self.mode, self.mode)
 
-        self._step("Logging in to Angel One")
-        self.angel = a = Angel()
+    def _seed_live(self):
+        """Same flow for Angel One and Zerodha Kite: both clients return Angel-shaped quotes and ticks."""
+        if self.mode == "kite":
+            from .kite import EXCH_TYPE, Kite as Client
+        else:
+            from .angel import EXCH_TYPE, Angel as Client
+
+        self._step(f"Logging in to {Client.label}")
+        self.client = a = Client(on_wait=self._step)
         a.login()
+        self._step(f"Logged in to {Client.label}")
 
         self._step("Loading F&O instruments")
         for u in load_universe():
@@ -193,7 +202,7 @@ class Engine:
         self.cash.start()
         fno_eq = set(eq_tokens)
         extra = [t for t in self.cash.token_sym if t not in fno_eq]
-        room = WS_TOKEN_LIMIT - len(eq_tokens) - len(fut_tokens)
+        room = a.ws_limit - len(eq_tokens) - len(fut_tokens)
         if len(extra) > room:
             self._err(f"Live feed limit: {len(extra) - room} index stocks left without live prices")
             extra = extra[:max(room, 0)]
@@ -227,8 +236,8 @@ class Engine:
         except Exception as e:
             self._err(f"Yahoo seed: {e}")
         self.status = "live"
-        # Angel lets ~1 history request through every ~3s, so upgrade candles in the background
-        self.progress = {"step": "Replacing candles with Angel data", "done": 0, "total": len(names)}
+        # Broker history APIs are rate limited (Angel: ~1 request / 3s), so upgrade candles in the background
+        self.progress = {"step": f"Replacing candles with {a.label} data", "done": 0, "total": len(names)}
         todo = list(names)
         for attempt in range(3):  # stocks Angel rate-limits are retried in a later pass
             failed = []
@@ -247,7 +256,7 @@ class Engine:
                         live = [b for b in s.bars if b[0] > bars[-1][0]]
                         s.bars = bars + live
                         s.bars_ready = True
-                        s.candle_src = "angel"
+                        s.candle_src = a.key
                         s._macd_cache = (None, None)
                 self.progress["done"] += 1
             todo = failed
@@ -255,7 +264,7 @@ class Engine:
                 break
             time.sleep(30)
         if todo:
-            self._err(f"Angel candles unavailable for {len(todo)} stocks (they keep Yahoo candles): "
+            self._err(f"{a.label} candles unavailable for {len(todo)} stocks (they keep Yahoo candles): "
                       + ", ".join(todo[:15]) + (" ..." if len(todo) > 15 else ""))
         self.progress = {"step": "", "done": 0, "total": 0}
 
@@ -281,8 +290,8 @@ class Engine:
                 s.candle_src = "yahoo"
 
     def _load_prev_oi(self, a, fut_tokens: List[str]):
-        """Previous-day futures OI: NSE's official bhavcopy (one file), Angel API as fallback."""
-        path = os.path.join(CFG.data_dir, f"prev_oi_{date.today().isoformat()}.json")
+        """Previous-day futures OI: NSE's official bhavcopy (one file), the broker's API as fallback."""
+        path = os.path.join(CFG.data_dir, f"prev_oi_{a.key}_{date.today().isoformat()}.json")
         cache = {}
         if os.path.exists(path):
             with open(path) as f:
@@ -302,7 +311,7 @@ class Engine:
         else:
             self.prev_oi_source = "cached"
         todo = [t for t in fut_tokens if t not in cache]
-        self._step("Loading previous-day OI (Angel fallback)", len(fut_tokens))
+        self._step(f"Loading previous-day OI ({a.label} fallback)", len(fut_tokens))
         self.progress["done"] = len(fut_tokens) - len(todo)
         for i, tok in enumerate(todo):
             try:

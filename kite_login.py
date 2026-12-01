@@ -9,7 +9,8 @@ per trading day before starting the app:
 It opens the Zerodha login page in your browser. You sign in there yourself
 (this script never sees your password or TOTP). Zerodha then redirects to
 http://127.0.0.1:5010/ with a request_token, which this script exchanges for
-an access token and saves to .kite_token.json (git-ignored).
+an access token and saves it to data-kite/kite_token.json (git-ignored). The dashboard's Kite copy
+(DATA_SOURCE=kite, in Docker or via ./run_live.sh kite) reads it from there and logs in within ~15 seconds.
 
 Setup (once): in https://developers.kite.trade create an app and set its
 Redirect URL to  http://127.0.0.1:5010/  then put KITE_API_KEY and
@@ -26,7 +27,8 @@ from urllib.parse import parse_qs, urlparse
 from dotenv import load_dotenv
 from kiteconnect import KiteConnect
 
-TOKEN_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), ".kite_token.json")
+ROOT = os.path.dirname(os.path.abspath(__file__))
+TOKEN_FILE = os.path.join(ROOT, "data-kite", "kite_token.json")
 PORT = 5010
 
 
@@ -58,6 +60,7 @@ def _capture_request_token() -> str:
 
 
 def save_token(access_token: str, user_id: str) -> None:
+    os.makedirs(os.path.dirname(TOKEN_FILE), exist_ok=True)
     with open(TOKEN_FILE, "w") as f:
         json.dump({"access_token": access_token, "user_id": user_id,
                    "date": datetime.now().strftime("%Y-%m-%d")}, f)
@@ -77,7 +80,7 @@ def load_token():
 
 
 def main() -> None:
-    load_dotenv()
+    load_dotenv(os.path.join(ROOT, ".env"))
     api_key = os.environ.get("KITE_API_KEY")
     api_secret = os.environ.get("KITE_API_SECRET")
     if not api_key or not api_secret:
