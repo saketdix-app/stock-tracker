@@ -1,0 +1,10 @@
+services:
+  fno-live:
+    build: .
+    container_name: fno-live
+    ports:
+      - "127.0.0.1:8502:8502"   # open http://localhost:8502
+    env_file: .env
+    volumes:
+      - ./data:/app/data        # caches + daily signal logs survive restarts
+    restart: unless-stopped

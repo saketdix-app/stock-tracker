@@ -1,0 +1,11 @@
+.env
+.kite_token.json
+paper_trades.csv
+.venv/
+__pycache__/
+lot_sizes.json
+data/
+logs/
+*.pyc
+.DS_Store
+.claude/settings.local.json

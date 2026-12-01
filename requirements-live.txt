@@ -1,0 +1,11 @@
+streamlit>=1.40
+pandas
+plotly
+requests
+python-dotenv
+smartapi-python>=1.5
+pyotp
+logzero
+websocket-client
+yfinance>=0.2.40
+tzdata

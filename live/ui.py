@@ -1,0 +1,155 @@
+"""Shared UI pieces: theme, engine singleton, formatting helpers, page header."""
+import pandas as pd
+import streamlit as st
+
+from live.engine import Engine
+
+GREEN, RED, AMBER, MUTED = "#22c55e", "#ef4444", "#f59e0b", "#94a3b8"
+PAGES = {}  # filled by app.py: name -> st.Page, for st.switch_page
+
+
+def inject_css():
+    st.markdown("""
+    <style>
+    .block-container {padding-top: 1.2rem; padding-bottom: 2rem;}
+    .topbar {display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:.4rem}
+    .topbar h1 {font-size:1.6rem; margin:0}
+    .chip {display:inline-block; padding:3px 10px; border-radius:999px; font-size:.78rem; font-weight:600;
+           border:1px solid rgba(148,163,184,.35); margin-right:6px}
+    .chip.live {background:rgba(34,197,94,.15); color:#22c55e; border-color:rgba(34,197,94,.5)}
+    .chip.demo {background:rgba(245,158,11,.15); color:#f59e0b; border-color:rgba(245,158,11,.5)}
+    .chip.err {background:rgba(239,68,68,.15); color:#ef4444; border-color:rgba(239,68,68,.5)}
+    .chip.wait {background:rgba(148,163,184,.12); color:#cbd5e1}
+    .card {border:1px solid rgba(148,163,184,.22); border-radius:12px; padding:12px 14px; background:rgba(148,163,184,.05)}
+    .card .lbl {font-size:.72rem; color:#94a3b8; text-transform:uppercase; letter-spacing:.04em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+    .card .val {font-size:clamp(1rem, 1.5vw, 1.45rem); font-weight:700; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+    .card .sub {font-size:.85rem; margin-top:2px}
+    .cond {display:inline-block; padding:4px 10px; border-radius:8px; margin:2px 4px 2px 0; font-size:.82rem; font-weight:600}
+    .cond.ok {background:rgba(34,197,94,.16); color:#22c55e}
+    .cond.no {background:rgba(148,163,184,.12); color:#94a3b8}
+    .banner {padding:10px 14px; border-radius:10px; margin:.3rem 0 .8rem; font-weight:600}
+    .banner.demo {background:rgba(245,158,11,.14); color:#f59e0b; border:1px solid rgba(245,158,11,.45)}
+    </style>
+    """, unsafe_allow_html=True)
+    st.markdown("""<style>
+    .tag {display:inline-block; padding:2px 8px; border-radius:6px; font-size:.75rem; margin:1px 3px 1px 0;
+          background:rgba(148,163,184,.12)}
+    .explain {font-size:.88rem; color:#cbd5e1}
+    </style>""", unsafe_allow_html=True)
+
+
+@st.cache_resource
+def get_engine() -> Engine:
+    e = Engine()
+    e.start()
+    return e
+
+
+engine = get_engine()
+
+
+# ---------------------------------------------------------------- helpers
+def fmt(v, nd=2, pct=False, sign=False):
+    if v is None or (isinstance(v, float) and pd.isna(v)):
+        return "—"
+    s = f"{v:+,.{nd}f}" if sign else f"{v:,.{nd}f}"
+    return s + ("%" if pct else "")
+
+
+def qty(v):
+    if v is None or (isinstance(v, float) and pd.isna(v)):
+        return "—"
+    return f"{v / 1e7:.2f} Cr" if v >= 1e7 else f"{v / 1e5:.2f} L" if v >= 1e5 else f"{v:,.0f}"
+
+
+def color(v):
+    if v is None or pd.isna(v):
+        return MUTED
+    return GREEN if v > 0 else RED if v < 0 else MUTED
+
+
+def card(label, value, sub="", sub_color=MUTED):
+    return (f'<div class="card"><div class="lbl">{label}</div><div class="val">{value}</div>'
+            f'<div class="sub" style="color:{sub_color}">{sub}</div></div>')
+
+
+def status_chip():
+    s = engine.status
+    if s == "live":
+        cls, txt = "live", "● LIVE · Angel One"
+    elif s == "demo":
+        cls, txt = "demo", "● DEMO DATA"
+    elif s == "error":
+        cls, txt = "err", "● ERROR"
+    else:
+        cls, txt = "wait", f"◌ {s}"
+    return f'<span class="chip {cls}">{txt}</span>'
+
+
+def styled(df: pd.DataFrame, num_cols=("Chg %", "OI Chg %")):
+    def c(v):
+        if isinstance(v, (int, float)) and not pd.isna(v):
+            return f"color: {GREEN if v > 0 else RED if v < 0 else MUTED}; font-weight:600"
+        return ""
+    sty = df.style
+    fn = getattr(sty, "map", None) or sty.applymap
+    cols = [x for x in num_cols if x in df.columns]
+    sty = fn(c, subset=cols) if cols else sty
+    side_cols = [x for x in ("Signal", "Side", "MACD") if x in df.columns]
+
+    def side(v):
+        return {"BUY": f"color:{GREEN};font-weight:700", "BULL": f"color:{GREEN}",
+                "SELL": f"color:{RED};font-weight:700", "BEAR": f"color:{RED}"}.get(v, "")
+    if side_cols:
+        sty = fn(side, subset=side_cols)
+    return sty
+
+
+COLCFG = {
+    "LTP": st.column_config.NumberColumn(format="%.2f"),
+    "Chg %": st.column_config.NumberColumn(format="%+.2f%%"),
+    "OI Chg %": st.column_config.NumberColumn(format="%+.2f%%"),
+    "Fut OI": st.column_config.NumberColumn(format="%d"),
+    "Volume": st.column_config.NumberColumn(format="%d"),
+    "Lot": st.column_config.NumberColumn(format="%d"),
+}
+
+
+def table(rows, extra=()):
+    cols = {"symbol": "Symbol", "ltp": "LTP", "chg_pct": "Chg %", "oi_chg_pct": "OI Chg %",
+            "cross": "MACD", "cross_time": "Cross at", "fut_symbol": "Future", "lot": "Lot"}
+    for k, v in extra:
+        cols[k] = v
+    df = pd.DataFrame(rows)
+    if df.empty:
+        return pd.DataFrame(columns=list(cols.values()))
+    df = df[list(cols)].rename(columns=cols)
+    if "Cross at" in df:
+        df["Cross at"] = df["Cross at"].map(lambda t: f"{t:%d %b %H:%M}" if isinstance(t, pd.Timestamp) else "—")
+    return df
+
+
+def header(title: str, refresh: int):
+    @st.fragment(run_every=refresh)
+    def _header():
+        last = f"last tick {engine.last_tick:%H:%M:%S}" if engine.last_tick is not None else "no ticks yet"
+        st.markdown(f'<div class="topbar"><h1>{title}</h1><div>{status_chip()}'
+                    f'<span class="chip wait">feed: {engine.ws_status}</span>'
+                    f'<span class="chip wait">{last}</span></div></div>', unsafe_allow_html=True)
+        if engine.mode == "demo":
+            st.markdown('<div class="banner demo">DEMO MODE: Yahoo data with SIMULATED open interest and no live '
+                        'feed. Do not trade on these signals. Set DATA_SOURCE=angel for live data.</div>',
+                        unsafe_allow_html=True)
+        p = engine.progress
+        if engine.status != "error" and p["total"]:
+            st.progress(p["done"] / p["total"], text=f'{p["step"]}: {p["done"]}/{p["total"]}')
+        elif engine.status == "error":
+            st.error(engine.errors[0] if engine.errors else "Startup failed. See the F&O Status tab.")
+        if engine.stocks and not st.session_state.get("had_stocks"):
+            st.session_state["had_stocks"] = True
+            st.rerun(scope="app")  # page opened before instruments loaded: redraw once
+        seen = st.session_state.setdefault("seen_events", len(engine.events))
+        for ev in engine.events[seen:]:
+            st.toast(f"{'🟢' if ev['side'] == 'BUY' else '🔴'} F&O {ev['side']} {ev['symbol']} @ {ev['ltp']}")
+        st.session_state["seen_events"] = len(engine.events)
+    _header()
