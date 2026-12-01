@@ -49,9 +49,42 @@ Docker commands:
 ## Pages (left sidebar)
 
 ### Futures & Options → F&O Live
-Tabs: **Charts**, **F&O Signals**, **Market Watch** and **Status**.
+Tabs: **Trade Picks**, **Charts**, **F&O Signals**, **Market Watch** and **Status**.
 
-Signal rules. All three must hold; you can change the thresholds in the sidebar.
+**Trade Picks** (`live/picks.py`) ranks all F&O stocks with a trade score from 0 to 100. Each stock is scored long
+and short, and the stronger side is kept.
+
+| Part | Weight | What it measures |
+|---|---|---|
+| OI build-up | 20 | Long build-up for longs, short build-up for shorts; day OI change plus OI change in the last 45 min |
+| 15m MACD | 20 | Fresh cross in that direction (full), or histogram on that side (partial) |
+| Daily trend | 15 | The stock's daily momentum score |
+| VWAP side | 10 | Above VWAP for longs, below for shorts |
+| Relative volume | 10 | Cross-candle volume vs the same 15-minute slot on earlier days |
+| Day move | 10 | Day change in that direction |
+| Sector | 10 | Sector's rotation quadrant (Leading/Improving for longs, Weakening/Lagging for shorts) |
+| Market | 5 | NIFTY 50 direction; halved when India VIX > 20 |
+
+- **Ready**: score ≥ 65, a fresh MACD cross and matching build-up, between 09:30 and 14:45.
+- **Watch**: score ≥ 45.
+- **Avoid**: any of
+  - in NSE's F&O ban list;
+  - results, a board meeting or another corporate event within 2 days (NSE event calendar);
+  - a >20% move (split or bonus);
+  - thin futures;
+  - reward-to-risk below 1.5.
+
+Each candidate shows an ATR/swing-based stop, a target at the nearest resistance or support, R:R, rupee risk per lot,
+and a one-line reason.
+
+The **track record** logs every Ready and Watch pick, with entry, stop and target, to `data/picks_<date>.json`.
+It records whether the target or stop was hit first, the move after 1 hour and at the close, and the best and worst
+move. Use it to check whether the score helps.
+
+The weights are a starting point and are not backtested. This is screening, not a recommendation, and the app places
+no orders.
+
+**F&O Signals** keeps the original all-three rule. You can change the thresholds in the sidebar.
 - **BUY**: day change ≥ +2%, 15m MACD crosses **above** its signal line, futures OI up ≥ 5% vs previous day
 - **SELL**: day change ≤ −2%, 15m MACD crosses **below** its signal line, futures OI up ≥ 5% (short build-up)
 

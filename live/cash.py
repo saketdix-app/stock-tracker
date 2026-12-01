@@ -63,13 +63,15 @@ class CashMarket:
         self.feat: Dict[str, dict] = {}
         self.daily: Dict[str, pd.DataFrame] = {}
         self.daily_status = "not loaded"
+        self.rotation = None  # sector rotation (live/rotation.py), shared by Index Movers and Trade Picks
         self.indices: List[dict] = []
         self.indices_time: Optional[pd.Timestamp] = None
         self.indices_err = ""
         self.lock = threading.RLock()
 
     # ------------------------------------------------------------ universe
-    def load_universe(self, eq_tokens: Dict[str, str]):
+    def load_universe(self, eq_tokens: Dict[str, str], extra: Optional[List[str]] = None):
+        """Index constituents, plus `extra` symbols (the F&O stocks) so they also get daily history and VWAP."""
         path = os.path.join(CFG.data_dir, f"index_members_{date.today().isoformat()}.json")
         if os.path.exists(path):
             with open(path) as f:
@@ -88,7 +90,7 @@ class CashMarket:
             if self.members:
                 with open(path, "w") as f:
                     json.dump(self.members, f)
-        self.symbols = sorted({s for m in self.members.values() for s in m})
+        self.symbols = sorted({s for m in self.members.values() for s in m} | set(extra or []))
         self.sym_token = {s: eq_tokens[s] for s in self.symbols if s in eq_tokens}
         self.token_sym = {t: s for s, t in self.sym_token.items()}
 
@@ -123,6 +125,10 @@ class CashMarket:
 
     # ------------------------------------------------------------ background work
     def start(self):
+        from .rotation import Rotation
+        if self.rotation is None:
+            self.rotation = Rotation(self)
+        self.rotation.start()
         threading.Thread(target=self._load_daily, daemon=True, name="daily").start()
         threading.Thread(target=self._poll_indices, daemon=True, name="indices").start()
 
@@ -196,6 +202,7 @@ class CashMarket:
             "hi52": float(h.iloc[-252:].max()), "lo52": float(l.iloc[-252:].min()),
             "avgvol20": float(v.iloc[-20:].mean()),
             "c20": float(c.iloc[-20]), "c5": float(c.iloc[-5]),
+            "ph": float(h.iloc[-1]), "pl": float(l.iloc[-1]),  # previous session high / low
         }
 
     # ------------------------------------------------------------ indices

@@ -5,6 +5,7 @@ import time
 from datetime import date, datetime, timedelta
 from typing import Callable, Dict, List, Optional
 
+import logzero
 import pyotp
 from SmartApi import SmartConnect
 from SmartApi.smartWebSocketV2 import SmartWebSocketV2
@@ -55,6 +56,10 @@ class Angel:
         if CFG.missing_credentials:
             raise RuntimeError("Missing in .env: " + ", ".join(CFG.missing_credentials))
         self.api = SmartConnect(api_key=CFG.api_key)
+        # The SDK logs failed requests with full headers (including the API key) to the console and to
+        # logs/<date>/app.log. Turn that off; errors still reach the app through return values/exceptions.
+        logzero.logfile(None)
+        logzero.loglevel(logging.CRITICAL)
         r = self.api.generateSession(CFG.client_code, CFG.mpin, pyotp.TOTP(CFG.totp_secret).now())
         if not r or not r.get("status"):
             raise RuntimeError(f"Angel login failed: {(r or {}).get('message', 'no response')}")

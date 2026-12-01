@@ -52,6 +52,8 @@ class StockState:
         self.day_volume = 0
         self._cum_vol: Optional[int] = None
         self.fut_ltp: Optional[float] = None
+        self.fut_volume = 0                  # front-month futures volume today (shares)
+        self.oi_hist: deque = deque(maxlen=480)  # (time, total OI) sampled once a minute
         self.oi: Dict[str, Optional[int]] = {f.token: None for f in u.futures}
         self.prev_oi: Dict[str, Optional[int]] = {f.token: None for f in u.futures}
         self.bars: List[list] = []           # [start, open, high, low, close, volume]
@@ -120,6 +122,16 @@ class StockState:
             return total, None
         now_oi, prev = sum(p[0] for p in pairs), sum(p[1] for p in pairs)
         return now_oi, (now_oi - prev) / prev * 100
+
+    def oi_change_since(self, minutes: int) -> Optional[float]:
+        """% change of total futures OI over the last `minutes` (intraday, fresh positions)."""
+        if len(self.oi_hist) < 2:
+            return None
+        t_now, oi_now = self.oi_hist[-1]
+        past = [(t, v) for t, v in self.oi_hist if t <= t_now - timedelta(minutes=minutes)]
+        if not past or not past[-1][1]:
+            return None
+        return (oi_now - past[-1][1]) / past[-1][1] * 100
 
 
 class Engine:
@@ -196,7 +208,7 @@ class Engine:
 
         self._step("Loading index constituents")
         try:
-            self.cash.load_universe(load_eq_tokens())
+            self.cash.load_universe(load_eq_tokens(), extra=list(self.stocks))
         except Exception as e:
             self._err(f"Index constituents: {e}")
         self.cash.start()
@@ -223,6 +235,7 @@ class Engine:
                 s.oi[tok] = int(q.get("opnInterest") or 0)
                 if tok == s.u.futures[0].token:
                     s.fut_ltp = float(q["ltp"])
+                    s.fut_volume = int(q.get("tradeVolume") or 0)
 
         self._step("Connecting live feed")
         self.ws = a.stream({"NSE": all_eq, "NFO": fut_tokens}, self._on_tick, self._on_ws)
@@ -358,6 +371,8 @@ class Engine:
                     s.oi[kind] = int(m["open_interest"])
                 if kind == s.u.futures[0].token and ltp:
                     s.fut_ltp = ltp
+                    if m.get("volume_trade_for_the_day") is not None:
+                        s.fut_volume = int(m["volume_trade_for_the_day"])
 
     # ------------------------------------------------------------------ demo
     def _seed_demo(self):
@@ -400,7 +415,7 @@ class Engine:
             self.progress["done"] += 1
         self.ws_status = "none (demo)"
         try:
-            self.cash.load_universe(load_eq_tokens())
+            self.cash.load_universe(load_eq_tokens(), extra=list(self.stocks))
         except Exception as e:
             self._err(f"Index constituents: {e}")
         self.cash.start()
@@ -418,13 +433,24 @@ class Engine:
                     s.oi[t] = int(v * (1 + random.uniform(-0.002, 0.0025)))
 
     # ------------------------------------------------------------------ evaluation
+    def _sample_oi(self):
+        now = now_ist()
+        for s in self.stocks.values():
+            tot = sum(v for v in s.oi.values() if v)
+            if tot and (not s.oi_hist or now - s.oi_hist[-1][0] >= timedelta(seconds=60)):
+                s.oi_hist.append((now, tot))
+
     def _eval_loop(self):
+        from .picks import Picks
+        self.picks = Picks(self)
         while True:
             try:
                 if self.mode == "demo" and self.status == "demo":
                     self._demo_drift()
+                self._sample_oi()
                 self.rows = self.compute_rows()
                 self._record_events()
+                self.picks.update()
             except Exception as e:
                 self._err(f"Eval: {e}")
             time.sleep(3)

@@ -59,10 +59,12 @@ QUAD_NOTE = {"Improving": "catching up: next-leader zone", "Leading": "beating N
              "Weakening": "still ahead but losing steam", "Lagging": "behind and falling further"}
 
 
-@st.cache_resource
 def get_rotation() -> Rotation:
-    r = Rotation(engine.cash)
-    r.start()
+    """One shared instance, owned by the engine (Trade Picks uses it too)."""
+    r = engine.cash.rotation
+    if r is None:  # engine still starting
+        r = engine.cash.rotation = Rotation(engine.cash)
+        r.start()
     return r
 
 

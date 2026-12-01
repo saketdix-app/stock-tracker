@@ -4,6 +4,7 @@ import plotly.graph_objects as go
 import streamlit as st
 from plotly.subplots import make_subplots
 
+from live import tab_picks as tab_picks_mod
 from live.config import CFG
 from live.ui import (AMBER, COLCFG, GREEN, MUTED, RED, card, color, engine, fmt, header, qty, styled, table)
 
@@ -57,7 +58,10 @@ def render(refresh: int):
         st.caption("Signals only. No orders are placed.")
 
     header("⚡ F&O Live", refresh)
-    tab_chart, tab_sig, tab_watch, tab_status = st.tabs(["📊 Charts", "⚡ F&O Signals", "📋 Market Watch", "⚙️ Status"])
+    tab_picks, tab_chart, tab_sig, tab_watch, tab_status = st.tabs(
+        ["🎯 Trade Picks", "📊 Charts", "⚡ F&O Signals", "📋 Market Watch", "⚙️ Status"])
+    with tab_picks:
+        tab_picks_mod.render(refresh)
 
 
     # ---------------------------------------------------------------- charts
