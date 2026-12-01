@@ -58,7 +58,7 @@ Each signal is logged once to `data/signals_<date>.csv`.
 
 ### Setup
 1. Create an app at https://smartapi.angelbroking.com to get an API key, and enable TOTP there.
-2. `cp .env.example .env` and fill in the `ANGEL_*` values yourself.
+2. `cp .env.example .env` and fill in the `ANGEL_*` values yourself. **[ENV_SETUP.md](ENV_SETUP.md)** explains every variable and where to get it.
 3. Run it with Docker (Docker Desktop or OrbStack on Mac):
    ```bash
    docker compose up -d --build
