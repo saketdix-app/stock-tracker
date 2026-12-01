@@ -84,7 +84,17 @@ move. Use it to check whether the score helps.
 The weights are a starting point and are not backtested. This is screening, not a recommendation, and the app places
 no orders.
 
-**F&O Signals** keeps the original all-three rule. You can change the thresholds in the sidebar.
+**Buying-zone alerts.** When an F&O stock first reaches **Ready** on the long side, every open tab of the app reacts:
+- a pop-up appears;
+- a chime plays;
+- the tab title shows 🔔;
+- you get a desktop notification, once you click "Enable desktop notifications" under ⚙️ Settings in the sidebar.
+
+The sidebar lists today's buying-zone stocks on every page. Under ⚙️ Settings you can switch alerts, sound and
+notifications on or off, and add selling-zone (short) alerts. Settings also holds the refresh rate and the F&O
+thresholds. Alerts need the app open in a browser tab; a background tab is fine.
+
+**F&O Signals** keeps the original all-three rule. You can change the thresholds in the sidebar under ⚙️ Settings.
 - **BUY**: day change ≥ +2%, 15m MACD crosses **above** its signal line, futures OI up ≥ 5% vs previous day
 - **SELL**: day change ≤ −2%, 15m MACD crosses **below** its signal line, futures OI up ≥ 5% (short build-up)
 

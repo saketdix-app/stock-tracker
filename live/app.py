@@ -12,13 +12,14 @@ _SRC = {"angel": "Angel One", "kite": "Zerodha", "demo": "Demo"}.get(CFG.data_so
 st.set_page_config(page_title=f"F&O Live · {_SRC}", page_icon="📈", layout="wide")
 
 from live import page_fno, page_indices, page_stocks  # noqa: E402
-from live.ui import PAGES, engine, inject_css  # noqa: E402
+from live import sidebar  # noqa: E402
+from live.ui import PAGES, inject_css  # noqa: E402
 
 inject_css()
 
 
 def refresh() -> int:
-    return st.session_state.get("refresh", 5)
+    return st.session_state.get("refresh", 10)
 
 
 def fno():
@@ -39,8 +40,5 @@ PAGES["indices"] = st.Page(indices, title="Index Movers", icon="🧭", url_path=
 
 nav = st.navigation({"Futures & Options": [PAGES["fno"]],
                      "Stocks": [PAGES["stocks"], PAGES["indices"]]}, position="sidebar")
-with st.sidebar:
-    st.caption(f"Data: **{engine.source_label}**")
-    st.select_slider("Refresh every", [2, 3, 5, 10, 15, 30], value=5, format_func=lambda s: f"{s}s", key="refresh")
-    st.divider()
+sidebar.render(refresh())
 nav.run()

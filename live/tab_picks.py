@@ -22,16 +22,17 @@ def _market_cards(p: Picks):
                        RED if not pd.isna(vix) and vix > 20 else MUTED), unsafe_allow_html=True)
     adv, dec = m["adv"], m["dec"]
     br = adv / (adv + dec) * 100 if not pd.isna(adv) and (adv + dec) else None
-    c[2].markdown(card("NIFTY 500 breadth", f"{br:.0f}% up" if br is not None else "—",
+    c[2].markdown(card("Breadth (500)", f"{br:.0f}% up" if br is not None else "—",
                        f"{adv:.0f} up / {dec:.0f} down" if br is not None else "", color((br or 50) - 50)),
                   unsafe_allow_html=True)
     rows = p.rows
     n_ready = sum(r["status"] == "Ready" for r in rows)
     n_watch = sum(r["status"] == "Watch" for r in rows)
-    c[3].markdown(card("Ready / Watch", f"{n_ready} / {n_watch}", f"of {len(rows)} F&O stocks"),
+    c[3].markdown(card("Ready · Watch", f"{n_ready} / {n_watch}", f"of {len(rows)} F&O stocks"),
                   unsafe_allow_html=True)
     ban = ", ".join(sorted(p.ban)) or "none"
-    c[4].markdown(card("F&O ban today", f"{len(p.ban)}", ban[:40] + ("…" if len(ban) > 40 else ""), RED if p.ban else MUTED),
+    c[4].markdown(card("F&O ban", f"{len(p.ban)}", f"<span style='font-size:.75rem'>{ban[:60]}</span>",
+                       RED if p.ban else MUTED),
                   unsafe_allow_html=True)
 
 
@@ -118,12 +119,11 @@ def render(refresh: int):
     if p is None:
         st.info("Starting…")
         return
-    c1, c2, c3 = st.columns([3, 2, 3])
+    c1, c2 = st.columns([3, 2])
     show = c1.segmented_control("Show", ["Ready + Watch", "Ready", "All", "Avoid"], default="Ready + Watch",
-                                key="pk_show") or "Ready + Watch"
-    side = c2.segmented_control("Side", ["Both", "LONG", "SHORT"], default="Both", key="pk_side") or "Both"
-    with c3.expander("How the trade score works"):
-        st.code(PICKS_DOC.strip(), language=None)
+                                key="pk_show", label_visibility="collapsed") or "Ready + Watch"
+    side = c2.segmented_control("Side", ["Both", "LONG", "SHORT"], default="Both", key="pk_side",
+                                label_visibility="collapsed") or "Both"
 
     @st.fragment(run_every=max(refresh, 5))
     def body(show, side):
@@ -160,5 +160,7 @@ def render(refresh: int):
                             f"Risk per lot ({r['lot']}): **₹{r['risk_lot']:,.0f}**")
 
     body(show, side)
+    with st.expander("How the trade score works"):
+        st.code(PICKS_DOC.strip(), language=None)
     st.divider()
     _track_record()

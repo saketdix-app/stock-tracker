@@ -44,19 +44,6 @@ def build_chart(df: pd.DataFrame, name: str) -> go.Figure:
 
 
 def render(refresh: int):
-    with st.sidebar:
-        st.subheader("F&O signal rules")
-        engine.settings["price_pct"] = st.number_input("Price change ≥ (%)", 0.1, 20.0,
-                                                       float(engine.settings["price_pct"]), 0.1)
-        engine.settings["oi_pct"] = st.number_input("Futures OI increase ≥ (%)", 0.1, 100.0,
-                                                    float(engine.settings["oi_pct"]), 0.5)
-        engine.settings["cross_within"] = st.slider("MACD crossed signal within last N candles (15m)", 1, 8,
-                                                    int(engine.settings["cross_within"]))
-        st.caption("BUY: price up ≥ X%, MACD crosses **above** signal, OI up ≥ Y%.  \n"
-                   "SELL: price down ≥ X%, MACD crosses **below** signal, OI up ≥ Y% (short build-up).  \n"
-                   "OI = near + next month futures combined, vs previous day.")
-        st.caption("Signals only. No orders are placed.")
-
     header("⚡ F&O Live", refresh)
     tab_picks, tab_chart, tab_sig, tab_watch, tab_status = st.tabs(
         ["🎯 Trade Picks", "📊 Charts", "⚡ F&O Signals", "📋 Market Watch", "⚙️ Status"])
@@ -121,6 +108,10 @@ def render(refresh: int):
 
     # ---------------------------------------------------------------- signals
     with tab_sig:
+        st.caption(f"**BUY**: day move ≥ +{engine.settings['price_pct']:g}%, 15m MACD crosses above its signal line, "
+                   f"futures OI up ≥ {engine.settings['oi_pct']:g}%.  **SELL**: day move ≤ −{engine.settings['price_pct']:g}%, "
+                   f"MACD crosses below, OI up ≥ {engine.settings['oi_pct']:g}% (short build-up). OI = near + next month "
+                   "futures vs previous day. Change the thresholds in the sidebar under ⚙️ Settings.")
         @st.fragment(run_every=refresh)
         def signals_panel():
             rows = engine.rows

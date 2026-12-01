@@ -89,6 +89,7 @@ class Picks:
         self._quads_at = 0.0
         self._last_save = 0.0
         self.track: Dict[str, dict] = {}
+        self.alerts: List[dict] = []  # stocks that reached Ready today, oldest first (one per symbol + side)
         self._track_path = os.path.join(CFG.data_dir, f"picks_{'demo_' if engine.mode == 'demo' else ''}"
                                                       f"{date.today().isoformat()}.json")
         if os.path.exists(self._track_path):
@@ -97,6 +98,8 @@ class Picks:
                     self.track = json.load(f)
             except (OSError, ValueError):
                 self.track = {}
+        self.alerts = sorted((self._alert(t) for t in self.track.values() if t["status"] == "Ready"),
+                             key=lambda a: a["time"])
         threading.Thread(target=self._external_loop, daemon=True, name="picks-ext").start()
 
     # ------------------------------------------------------------ NSE ban list + event calendar
@@ -301,6 +304,12 @@ class Picks:
         out.sort(key=lambda r: ({"Ready": 0, "Watch": 1, "": 2, "Avoid": 3}[r["status"]], -r["score"]))
         return out
 
+    # ------------------------------------------------------------ alerts
+    @staticmethod
+    def _alert(t: dict) -> dict:
+        return {"id": f"{t['symbol']}|{t['side']}", "time": t["time"], "symbol": t["symbol"], "side": t["side"],
+                "score": t["score"], "entry": t["entry"], "stop": t["stop"], "target": t["target"], "rr": t["rr"]}
+
     # ------------------------------------------------------------ track record
     def _track_update(self, rows: List[dict]):
         now = pd.Timestamp.now(tz=TZ)
@@ -313,7 +322,10 @@ class Picks:
                 self.track[key] = {"time": now.isoformat(), "symbol": r["symbol"], "side": r["side"],
                                    "status": r["status"], "score": r["score"], "entry": r["ltp"], "stop": r["stop"],
                                    "target": r["target"], "rr": r["rr"], "lot": r["lot"], "mfe": 0.0, "mae": 0.0,
-                                   "hit": "", "hit_time": "", "move_1h": None, "move_close": None, "last": r["ltp"]}
+                                   "hit": "", "hit_time": "", "move_1h": None, "move_close": None, "last": r["ltp"],
+                                   "why": r["why"]}
+                if r["status"] == "Ready":
+                    self.alerts.append({**self._alert(self.track[key]), "why": r["why"]})
         for t in self.track.values():
             px = price.get(t["symbol"])
             if not px:
