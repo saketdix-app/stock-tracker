@@ -42,6 +42,14 @@ class RateLimiter:
             self.next = max(now, self.next) + self.gap
 
 
+def _quiet_sdk():
+    """The SmartAPI SDK logs failed requests with full headers (including the API key) to the console and to
+    logs/<date>/app.log, and both SmartConnect and SmartWebSocketV2 turn that file log back on when created.
+    Call this after creating either. Errors still reach the app through return values and exceptions."""
+    logzero.logfile(None)
+    logzero.loglevel(logging.CRITICAL)
+
+
 class Angel:
     key, label = "angel", "Angel One"
     ws_limit = 1000  # Angel allows 1000 tokens per websocket session
@@ -56,10 +64,7 @@ class Angel:
         if CFG.missing_credentials:
             raise RuntimeError("Missing in .env: " + ", ".join(CFG.missing_credentials))
         self.api = SmartConnect(api_key=CFG.api_key)
-        # The SDK logs failed requests with full headers (including the API key) to the console and to
-        # logs/<date>/app.log. Turn that off; errors still reach the app through return values/exceptions.
-        logzero.logfile(None)
-        logzero.loglevel(logging.CRITICAL)
+        _quiet_sdk()
         r = self.api.generateSession(CFG.client_code, CFG.mpin, pyotp.TOTP(CFG.totp_secret).now())
         if not r or not r.get("status"):
             raise RuntimeError(f"Angel login failed: {(r or {}).get('message', 'no response')}")
@@ -125,6 +130,7 @@ class Angel:
                on_status: Callable[[str], None]) -> SmartWebSocketV2:
         ws = SmartWebSocketV2(self.jwt, CFG.api_key, CFG.client_code, self.feed_token,
                               max_retry_attempt=50, retry_strategy=1, retry_delay=5, retry_duration=60)
+        _quiet_sdk()
         token_list = [{"exchangeType": EXCH_TYPE[ex], "tokens": tl} for ex, tl in tokens.items() if tl]
 
         def on_open(_):
