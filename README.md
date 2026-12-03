@@ -214,6 +214,9 @@ The score weights are not backtested.
 ### Market → News
 Headlines from ET Markets, ET Stocks, Livemint, Business Standard, NDTV Profit, Google News and NSE company
 announcements (`live/news.py`), fetched every 5 minutes and kept for 3 days. Each one is tagged with the stocks it mentions.
+Business Standard blocks automated RSS readers, so its market stories come through a Google News search of its site.
+NSE announcements use NSE's JSON API when it answers and otherwise its official announcements RSS, which only lists
+the latest few, so the list builds up over the day.
 Tabs: **All**, **🟢 Positive**, **🔴 Negative**, **⚪ Neutral**. You can filter by period, by stock and by search text.
 
 The label is a keyword count on the headline, with "not" and "despite" handled. The matched words are shown on

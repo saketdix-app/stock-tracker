@@ -29,12 +29,16 @@ FEEDS = {
     "ET Markets": "https://economictimes.indiatimes.com/markets/rssfeeds/1977021501.cms",
     "ET Stocks": "https://economictimes.indiatimes.com/markets/stocks/news/rssfeeds/2146842.cms",
     "Livemint": "https://www.livemint.com/rss/markets",
-    "Business Standard": "https://www.business-standard.com/rss/markets-106.rss",
+    # business-standard.com refuses automated RSS readers (HTTP 403), so its market stories come via Google News
+    "Business Standard": "https://news.google.com/rss/search?q=site:business-standard.com+markets+when:2d"
+                         "&hl=en-IN&gl=IN&ceid=IN:en",
     "NDTV Profit": "https://feeds.feedburner.com/ndtvprofit-latest",
     "Google News": "https://news.google.com/rss/search?q=NSE+OR+Sensex+OR+Nifty+stocks+when:2d&hl=en-IN&gl=IN&ceid=IN:en",
 }
 GENERAL_FEEDS = {"NDTV Profit"}
 NSE_ANN = "https://www.nseindia.com/api/corporate-announcements?index=equities"
+# NSE's official announcements RSS: used when the JSON API above is blocked (it often returns an HTML page instead)
+NSE_ANN_RSS = "https://nsearchives.nseindia.com/content/RSS/Online_announcements.xml"
 EQUITY_LIST = "https://nsearchives.nseindia.com/content/equities/EQUITY_L.csv"
 KEEP_DAYS = 3
 POLL = 300
@@ -167,16 +171,21 @@ class News:
                 ts = pd.Timestamp.now(tz=TZ)
             title = it.findtext("title") or ""
             src = name
-            if name == "Google News" and " - " in title:  # "Headline - Publisher"
+            if "news.google.com" in url and " - " in title:  # "Headline - Publisher"
                 title, pub = title.rsplit(" - ", 1)
-                src = f"{pub.strip()} (Google News)"
+                src = pub.strip() if name != "Google News" else f"{pub.strip()} (Google News)"
             self._add(src, title, it.findtext("link") or "", ts, it.findtext("description") or "")
             n += 1
         return n
 
-    def _nse(self, s: requests.Session):
-        s.get("https://www.nseindia.com/", timeout=20)
-        data = s.get(NSE_ANN, timeout=20).json()
+    def _nse(self, s: requests.Session) -> str:
+        """NSE company announcements: the JSON API when NSE allows it, otherwise the official RSS feed."""
+        try:
+            s.get("https://www.nseindia.com/", timeout=20)
+            r = s.get(NSE_ANN, timeout=20, headers={"Accept": "application/json, text/plain, */*"})
+            data = r.json()
+        except Exception:
+            return f"{self._nse_rss(s)} items (RSS)"
         n = 0
         for a in data if isinstance(data, list) else []:
             try:
@@ -187,6 +196,24 @@ class News:
             title = f"{a.get('sm_name') or sym}: {a.get('desc') or ''}"
             self._add("NSE announcement", title, a.get("attchmntFile") or "", ts, a.get("attchmntText") or "",
                       symbols=[sym] if sym else [])
+            n += 1
+        return f"{n} items"
+
+    def _nse_rss(self, s: requests.Session) -> int:
+        """Latest announcements only (a rolling few), so items build up over the day at each 5-minute poll."""
+        r = s.get(NSE_ANN_RSS, timeout=20)
+        r.raise_for_status()
+        n = 0
+        for it in ET.fromstring(r.content).findall(".//item"):
+            try:
+                ts = pd.Timestamp(pd.to_datetime(it.findtext("pubDate").strip(), format="%d-%b-%Y %H:%M:%S")).tz_localize(TZ)
+            except Exception:
+                ts = pd.Timestamp.now(tz=TZ)
+            company = (it.findtext("title") or "").strip()
+            desc = (it.findtext("description") or "").strip()
+            what = desc.split(" about ", 1)[1].strip() if " about " in desc else desc
+            # stock symbols are tagged from the company name by _add, like any headline
+            self._add("NSE announcement", f"{company}: {what}"[:300], (it.findtext("link") or "").strip(), ts, desc)
             n += 1
         return n
 
@@ -205,7 +232,7 @@ class News:
                     except Exception as ex:
                         self.status[name] = f"error: {ex}"[:120]
                 try:
-                    self.status["NSE announcements"] = f"{self._nse(s)} items"
+                    self.status["NSE announcements"] = self._nse(s)
                 except Exception as ex:
                     self.status["NSE announcements"] = f"error: {ex}"[:120]
                 cutoff = pd.Timestamp.now(tz=TZ) - timedelta(days=KEEP_DAYS)
