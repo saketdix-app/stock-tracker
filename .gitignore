@@ -11,3 +11,7 @@ logs/
 .claude/settings.local.json
 data-kite/
 data-demo/
+.env.*
+!.env.example
+*.swp
+*.swo

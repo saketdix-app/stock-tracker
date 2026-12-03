@@ -152,6 +152,8 @@ class Engine:
         self.settings = {"price_pct": CFG.price_pct, "oi_pct": CFG.oi_pct, "cross_within": CFG.cross_within}
         self.lock = threading.RLock()
         self.cash = CashMarket(self)
+        from .scan import Scanner
+        self.scanner = Scanner(self)  # RSI 60 / MACD signal-zero scanner (live/scan.py)
         self._load_events()
 
     # ------------------------------------------------------------------ lifecycle

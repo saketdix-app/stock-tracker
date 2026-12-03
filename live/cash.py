@@ -64,6 +64,8 @@ class CashMarket:
         self.daily: Dict[str, pd.DataFrame] = {}
         self.daily_status = "not loaded"
         self.rotation = None  # sector rotation (live/rotation.py), shared by Index Movers and Trade Picks
+        from .news import News
+        self.news = News(self)  # market news (live/news.py), started with the rest in start()
         self.indices: List[dict] = []
         self.indices_time: Optional[pd.Timestamp] = None
         self.indices_err = ""
@@ -129,6 +131,7 @@ class CashMarket:
         if self.rotation is None:
             self.rotation = Rotation(self)
         self.rotation.start()
+        self.news.start()
         threading.Thread(target=self._load_daily, daemon=True, name="daily").start()
         threading.Thread(target=self._poll_indices, daemon=True, name="indices").start()
 

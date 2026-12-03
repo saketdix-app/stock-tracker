@@ -1,46 +1,11 @@
 """F&O Live page: futures signals (price + 15m MACD + OI)."""
 import pandas as pd
-import plotly.graph_objects as go
 import streamlit as st
-from plotly.subplots import make_subplots
 
+from live import chartview
 from live import tab_picks as tab_picks_mod
 from live.config import CFG
 from live.ui import (AMBER, COLCFG, GREEN, MUTED, RED, card, color, engine, fmt, header, qty, styled, table)
-
-
-def build_chart(df: pd.DataFrame, name: str) -> go.Figure:
-    df = df.copy()
-    df.index = df.index.tz_localize(None)
-    has_macd = "macd" in df
-    hist = df["hist"] if has_macd else None
-    fig = make_subplots(rows=3 if has_macd else 2, cols=1, shared_xaxes=True, vertical_spacing=0.03,
-                        row_heights=[0.6, 0.14, 0.26] if has_macd else [0.8, 0.2])
-    fig.add_trace(go.Candlestick(x=df.index, open=df.open, high=df.high, low=df.low, close=df.close, name=name,
-                                 increasing_line_color=GREEN, decreasing_line_color=RED,
-                                 increasing_fillcolor=GREEN, decreasing_fillcolor=RED), 1, 1)
-    vol_colors = [GREEN if c >= o else RED for o, c in zip(df.open, df.close)]
-    fig.add_trace(go.Bar(x=df.index, y=df.volume, marker_color=vol_colors, opacity=0.55, name="Volume"), 2, 1)
-    if has_macd:
-        fig.add_trace(go.Bar(x=df.index, y=hist, name="Histogram", opacity=0.6,
-                             marker_color=[GREEN if h >= 0 else RED for h in hist]), 3, 1)
-        fig.add_trace(go.Scatter(x=df.index, y=df["macd"], name="MACD", line=dict(color="#38bdf8", width=1.6)), 3, 1)
-        fig.add_trace(go.Scatter(x=df.index, y=df["signal"], name="Signal", line=dict(color=AMBER, width=1.4)), 3, 1)
-        h = hist
-        up = df[(h.shift(1) <= 0) & (h > 0)]
-        dn = df[(h.shift(1) >= 0) & (h < 0)]
-        fig.add_trace(go.Scatter(x=up.index, y=up.low * 0.997, mode="markers", name="MACD bull cross",
-                                 marker=dict(symbol="triangle-up", size=11, color=GREEN)), 1, 1)
-        fig.add_trace(go.Scatter(x=dn.index, y=dn.high * 1.003, mode="markers", name="MACD bear cross",
-                                 marker=dict(symbol="triangle-down", size=11, color=RED)), 1, 1)
-    fig.update_layout(template="plotly_dark", height=720, margin=dict(l=10, r=10, t=10, b=10),
-                      paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
-                      xaxis_rangeslider_visible=False, showlegend=True, hovermode="x unified",
-                      legend=dict(orientation="h", y=1.02, x=0, font=dict(size=11)))
-    fig.update_xaxes(rangebreaks=[dict(bounds=["sat", "mon"]), dict(bounds=[15.5, 9.25], pattern="hour")],
-                     gridcolor="rgba(148,163,184,.12)")
-    fig.update_yaxes(gridcolor="rgba(148,163,184,.12)")
-    return fig
 
 
 def render(refresh: int):
@@ -61,14 +26,15 @@ def render(refresh: int):
         else:
             signals = [r["symbol"] for r in engine.rows if r["signal"]]
             default = signals[0] if signals else ("RELIANCE" if "RELIANCE" in names else names[0])
-            c1, c2 = st.columns([3, 2])
+            c1, c2, c3 = st.columns([3, 2, 3])
             sym = c1.selectbox("Stock", names, index=names.index(st.session_state.get("chart_sym", default))
                                if st.session_state.get("chart_sym", default) in names else 0, key="chart_sym")
-            span = c2.segmented_control("Range", ["1D", "2D", "5D", "All"], default="2D", key="chart_span") \
-                if hasattr(st, "segmented_control") else c2.radio("Range", ["1D", "2D", "5D", "All"], 1, horizontal=True)
+            ctf = c2.segmented_control("Timeframe", ["15m", "Daily"], default="15m", key="chart_tf") or "15m"
+            span = c3.segmented_control("Range", list(chartview.ranges(ctf)), default="2D" if ctf == "15m" else "6M",
+                                        key=f"chart_span_{ctf}") or ("2D" if ctf == "15m" else "6M")
 
             @st.fragment(run_every=refresh)
-            def chart_panel(sym, span):
+            def chart_panel(sym, span, ctf):
                 row = next((r for r in engine.rows if r["symbol"] == sym), None)
                 if row:
                     cols = st.columns(4)
@@ -93,17 +59,15 @@ def render(refresh: int):
                              (f"OI ≥ +{o:g}%", row["oi_ok"])]
                     st.markdown("".join(f'<span class="cond {"ok" if ok else "no"}">{"✓" if ok else "✗"} {t}</span>'
                                         for t, ok in conds), unsafe_allow_html=True)
-                df = engine.chart_frame(sym)
-                if df.empty:
-                    st.info("Candles are still loading for this stock…")
+                fig, msg = chartview.figure(sym, ctf, span)
+                if fig is None:
+                    st.info(msg)
                     return
-                days = {"1D": 1, "2D": 2, "5D": 5}.get(span or "2D")
-                if days:
-                    keep = sorted({t.date() for t in df.index})[-days:]
-                    df = df[[t.date() in keep for t in df.index]]
-                st.plotly_chart(build_chart(df, sym), use_container_width=True, config={"displaylogo": False})
+                st.plotly_chart(fig, use_container_width=True, config={"displaylogo": False})
+                chartview.legend_note()
+                chartview.news_list(sym, 4)
 
-            chart_panel(sym, span)
+            chart_panel(sym, span, ctf)
 
 
     # ---------------------------------------------------------------- signals

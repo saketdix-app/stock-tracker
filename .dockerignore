@@ -7,3 +7,6 @@ __pycache__
 .claude
 data-kite
 data-demo
+.env.*
+!.env.example
+*.swp

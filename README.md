@@ -51,6 +51,8 @@ Docker commands:
 ### Futures & Options → F&O Live
 Tabs: **Trade Picks**, **Charts**, **F&O Signals**, **Market Watch** and **Status**.
 
+**Charts** shows any F&O stock on a 15m or Daily timeframe (see [Charts](#charts) below).
+
 **Trade Picks** (`live/picks.py`) ranks all F&O stocks with a trade score from 0 to 100. Each stock is scored long
 and short, and the stronger side is kept.
 
@@ -116,6 +118,18 @@ Each stock gets a score from −100 to +100, made up of:
 Relative volume (RVOL) is the conviction filter. Tags flag 20-day breakouts, 52-week highs, volume surges, gaps, and overbought or oversold stocks.
 "How the momentum score works" in the app gives the details.
 
+### Stocks → RSI & MACD Scanner
+Finds F&O and other stocks (`live/scan.py`) where, within the last N candles (default 3):
+- **RSI ↑ 60**: RSI(14) crossed above 60;
+- **Signal ↑ 0**: the MACD signal line crossed above 0.
+
+**Both** means both crosses happened and RSI is still above 60 and the signal line still above 0.
+- **Daily** covers every stock the app tracks (index members plus F&O stocks). Today's live bar is included, so a cross can undo itself before the close.
+- **15m** covers F&O stocks only, completed candles only.
+
+Filters: universe (all, F&O, non-F&O or any index), the N-candle window, and "Only above SMA 20D & 50D".
+Pick a stock below the table to see its chart and news.
+
 ### Stocks → Index Movers
 All NSE indices live from NSE, refreshed every 30s. The page shows:
 - a sector heatmap and % change bars
@@ -139,6 +153,22 @@ It also ranks them by a "next-up" score from −100 to +100:
 Healthcare, Oil & Gas, Media, Consumer Durables and CPSE have no Yahoo history, so the app uses an equal-weight composite of their stocks for them (marked ≈).
 The score weights are not backtested.
 
+### Market → News
+Headlines from ET Markets, ET Stocks, Livemint, Business Standard, NDTV Profit, Google News and NSE company
+announcements (`live/news.py`), fetched every 5 minutes and kept for 3 days. Each one is tagged with the stocks it mentions.
+Tabs: **All**, **🟢 Positive**, **🔴 Negative**, **⚪ Neutral**. You can filter by period, by stock and by search text.
+
+The label is a keyword count on the headline, with "not" and "despite" handled. The matched words are shown on
+each item. It reads headlines, not articles, so check before acting on it.
+
+### Charts
+Every chart (F&O Charts tab, Stock Momentum, Scanner) has four panels: price, volume, RSI(14) and MACD(12,26,9).
+- **SMA 20D** (blue) and **SMA 50D** (amber), plus SMA 200D on daily charts. On 15m charts they're the daily SMAs, one level per day.
+- ▲▼ MACD crosses its signal line.
+- ◆ RSI crosses above 60 (dotted line on the RSI panel).
+- ★ MACD signal line crosses 0 (amber = up, pink = down).
+- Each chart lists recent news that mentions the stock.
+
 ## Data sources
 
 | What | Source |
@@ -150,6 +180,7 @@ The score weights are not backtested.
 | Index values, breadth | NSE `allIndices` |
 | Index constituents | NSE index CSVs |
 | Daily history (stocks, sector indices) | Yahoo Finance, cached in `data/` each day |
+| News | Public RSS feeds and NSE corporate announcements |
 
 ## Files
 
