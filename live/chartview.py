@@ -1,4 +1,6 @@
 """Render one stock's chart (daily or 15m) with SMA 20/50, RSI 60 and MACD zero-cross markers, plus its news."""
+from urllib.parse import quote
+
 import pandas as pd
 import streamlit as st
 
@@ -7,6 +9,15 @@ from live.ui import GREEN, MUTED, RED, engine
 
 DAILY_RANGES = {"3M": 63, "6M": 126, "1Y": 252, "All": None}
 INTRADAY_RANGES = {"1D": 1, "2D": 2, "5D": 5, "All": None}
+NSE_CHART = "https://charting.nseindia.in/"
+NSE_INTERVAL = {"1m": "1", "5m": "5", "15m": "15", "30m": "30", "1h": "60", "1D": "1D", "1W": "1W", "1M": "1M"}
+
+
+def nse_chart_url(sym: str, tf: str = "15m") -> str:
+    """NSE's own TradingView chart (opens in a new tab; NSE does not allow it inside other apps).
+    Stocks need the -EQ series suffix; index names (NIFTY 50, NIFTY BANK...) are used as they are."""
+    name = sym if (" " in sym or sym.startswith("NIFTY") or sym.endswith("-EQ")) else f"{sym}-EQ"
+    return f"{NSE_CHART}?symbol={quote(name, safe='')}&interval={NSE_INTERVAL.get(tf, '15')}"
 
 
 def ranges(tf: str):
@@ -104,10 +115,12 @@ def chart_block(sym: str, key: str, height: int = 600, tf_default: str = None, d
         details_strip(sym)
     tfs = list(ohlc.TIMEFRAMES)
     dflt = tf_default or ("15m" if sym in engine.stocks else "1D")
-    a, b = st.columns([6, 1])
+    a, b, c = st.columns([5, 1, 1.2])
     tf = a.segmented_control("Timeframe", tfs, default=dflt, key=f"{key}_tf", label_visibility="collapsed") or dflt
-    if b.button("↻ Refresh", key=f"{key}_refresh", help="Load the latest candles", use_container_width=True):
+    if b.button("↻", key=f"{key}_refresh", help="Refresh: load the latest candles", use_container_width=True):
         ohlc._cache.pop((sym, tf), None)
+    c.link_button("NSE ↗", nse_chart_url(sym, tf), use_container_width=True,
+                  help="Open this stock and timeframe on NSE's official chart (charting.nseindia.in) in a new tab")
     with st.spinner("Loading candles…"):
         df = ohlc.candles(engine, sym, tf)
     if df.empty:
