@@ -42,6 +42,16 @@ Status
             LTP on the right side of SMA 20D, between 09:30 and 14:45 IST
             (the RSI and SMA checks follow the switches under Settings, shared with F&O Signals)
     Watch   score >= 45 (or Ready outside the entry window)
+Buy zone / sell zone and exits (sidebar): a stock enters the buy zone (LONG) or sell zone (SHORT) when it first
+reaches Ready. The entry is the LTP at that moment. From then on it is followed with these exit rules, first one wins:
+    Stop        LTP reaches the stop. The stop starts at the pick's stop, moves to the entry (breakeven) once the
+                trade is 1R in profit, and to entry + 1R once it is 2R in profit (R = entry - first stop)
+    Target      LTP reaches the pick's target (nearest day / previous-day / 20-day / 52-week level)
+    Reversal    the 15m MACD line closes back on the other side of 0 (below 0 for a long, above 0 for a short),
+                the opposite of the cross that put it in the zone
+    Time        15:15 IST: F&O intraday positions are closed before the 15:30 close
+Until then it shows Hold with the current stop. Exits are signals for you to act on; the app never places orders.
+
 Screening only: not a recommendation to buy or sell. The weights are not backtested; the track record shows how
 Ready and Watch picks actually moved (1 hour later, at the close, and whether target or stop was hit first).
 """
@@ -107,6 +117,7 @@ class Picks:
         self._quads_at = 0.0
         self._last_save = 0.0
         self.track: Dict[str, dict] = {}
+        self.exits = []   # exit signals of buy/sell zone stocks, oldest first
         self.alerts: List[dict] = []  # stocks that reached Ready today, oldest first (one per symbol + side)
         self._track_path = os.path.join(CFG.data_dir, f"picks_{'demo_' if engine.mode == 'demo' else ''}"
                                                       f"{date.today().isoformat()}.json")
@@ -351,7 +362,7 @@ class Picks:
                 "vwap_pct": ctx["vwap_pct"], "rvol": ctx["rvol"], "mom": ctx["mom"],
                 "sector": (sec or "").replace("NIFTY ", "").replace(" INDEX", ""), "quad": ctx["quad"] or "",
                 "from_open": from_open, "disp": disp, "rng20": rng, "levels": levels,
-                "atr": atr, "stop": stop, "target": target, "target2r": target2r, "rr": rr, "lot": lot, "risk_lot": risk_lot,
+                "atr": atr, "stop": stop, "target": target, "target2r": target2r, "rr": rr, "macd_line": m.get("macd"), "lot": lot, "risk_lot": risk_lot,
                 "turnover_cr": turnover, "avoid": ", ".join(avoid), "why": "; ".join(why),
                 **{f"p_{k}": WEIGHTS[k] * parts[k] for k in WEIGHTS},
             })
@@ -361,13 +372,46 @@ class Picks:
     # ------------------------------------------------------------ alerts
     @staticmethod
     def _alert(t: dict) -> dict:
-        return {"id": f"{t['symbol']}|{t['side']}", "time": t["time"], "symbol": t["symbol"], "side": t["side"],
+        return {"id": f"{t['symbol']}|{t['side']}", "key": f"{t['symbol']}|{t['side']}|{t['status']}",
+                "time": t["time"], "symbol": t["symbol"], "side": t["side"],
                 "score": t["score"], "entry": t["entry"], "stop": t["stop"], "target": t["target"], "rr": t["rr"]}
+
+    # ------------------------------------------------------------ exits (buy / sell zone)
+    def _exit_check(self, t: dict, px: float, d: int, mline: Optional[float], now: pd.Timestamp):
+        """Exit rules for a zone stock (see the module doc). Sets exit / exit_px / exit_time once."""
+        t.setdefault("trail", t["stop"])
+        t.setdefault("exit", "")
+        if t["exit"]:
+            return
+        risk = abs(t["entry"] - t["stop"]) or None
+        gain = d * (px - t["entry"])
+        if risk:
+            if gain >= 2 * risk:
+                t["trail"] = t["entry"] + d * risk if d * (t["entry"] + d * risk - t["trail"]) > 0 else t["trail"]
+            elif gain >= risk and d * (t["entry"] - t["trail"]) > 0:
+                t["trail"] = t["entry"]
+        t["pnl"] = gain / t["entry"] * 100
+        reason = ""
+        if d * (px - t["trail"]) <= 0:
+            reason = "stop" if t["trail"] == t["stop"] else ("breakeven stop" if t["trail"] == t["entry"] else "trailing stop")
+        elif d * (px - t["target"]) >= 0:
+            reason = "target"
+        elif mline is not None and d * mline < 0 and now - pd.Timestamp(t["time"]) >= timedelta(minutes=15):
+            reason = "MACD reversed"
+        elif now.time() >= datetime.strptime("15:15", "%H:%M").time() or \
+                pd.Timestamp(t["time"]).date() < now.date():
+            reason = "15:15 time exit"
+        if reason:
+            t["exit"], t["exit_px"], t["exit_time"] = reason, px, now.isoformat()
+            if t["status"] == "Ready":
+                self.exits.append({"id": f"{t['symbol']}|{t['side']}|exit", "symbol": t["symbol"], "side": t["side"],
+                                   "reason": reason, "px": px, "pnl": t["pnl"]})
 
     # ------------------------------------------------------------ track record
     def _track_update(self, rows: List[dict]):
         now = pd.Timestamp.now(tz=TZ)
         price = {r["symbol"]: r["ltp"] for r in rows}
+        macd_line = {r["symbol"]: r.get("macd_line") for r in rows}
         for r in rows:
             if r["status"] not in ("Ready", "Watch") or r["stop"] is None:
                 continue
@@ -377,7 +421,8 @@ class Picks:
                                    "status": r["status"], "score": r["score"], "entry": r["ltp"], "stop": r["stop"],
                                    "target": r["target"], "rr": r["rr"], "lot": r["lot"], "mfe": 0.0, "mae": 0.0,
                                    "hit": "", "hit_time": "", "move_1h": None, "move_close": None, "last": r["ltp"],
-                                   "why": r["why"]}
+                                   "why": r["why"], "trail": r["stop"], "exit": "", "exit_px": None, "exit_time": "",
+                                   "pnl": 0.0}
                 if r["status"] == "Ready":
                     self.alerts.append({**self._alert(self.track[key]), "why": r["why"]})
         for t in self.track.values():
@@ -397,6 +442,7 @@ class Picks:
                 t["move_1h"] = mv
             if now.time() >= datetime.strptime("15:25", "%H:%M").time():
                 t["move_close"] = mv
+            self._exit_check(t, px, d, macd_line.get(t["symbol"]), now)
         if time.time() - self._last_save > 60 and self.track:
             with open(self._track_path, "w") as f:
                 json.dump(self.track, f)

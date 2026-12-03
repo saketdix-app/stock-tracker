@@ -107,15 +107,26 @@ move. Use it to check whether the score helps.
 The weights are a starting point and are not backtested. This is screening, not a recommendation, and the app places
 no orders.
 
-**Buying-zone alerts.** When an F&O stock first reaches **Ready** on the long side, every open tab of the app reacts:
+**Buy zone / sell zone.** When an F&O stock first reaches **Ready**, it enters the 🟢 buy zone (long) or the
+🔴 sell zone (short). The entry is the price at that moment. Every open tab of the app reacts:
 - a pop-up appears;
 - a chime plays;
 - the tab title shows 🔔;
 - you get a desktop notification, once you click "Enable desktop notifications" under ⚙️ Settings in the sidebar.
 
-The sidebar lists today's buying-zone stocks on every page. Under ⚙️ Settings you can switch alerts, sound and
-notifications on or off, and add selling-zone (short) alerts. Settings also holds the refresh rate and the F&O
-thresholds. Alerts need the app open in a browser tab; a background tab is fine.
+From then on the sidebar shows each zone stock as **HOLD** (with its current stop and target and the P&L since entry)
+until the first exit rule triggers. It then shows **EXIT** with the reason and price, and you get another pop-up:
+
+| Exit | Rule |
+|---|---|
+| Stop | LTP reaches the stop. It starts at the pick's stop, moves to the entry once the trade is 1R in profit, and to entry + 1R at 2R (R = entry − first stop) |
+| Target | LTP reaches the pick's target level |
+| MACD reversed | The 15m MACD line closes back on the other side of 0 (the opposite of the entry cross) |
+| Time | 15:15 IST, before the F&O close |
+
+The P&L assumes you entered at the alert price; the app never places orders. Under ⚙️ Settings you can switch pop-ups,
+sound, notifications and the sell zone on or off. Settings also holds the refresh rate and the F&O thresholds.
+Alerts need the app open in a browser tab; a background tab is fine.
 
 **F&O Signals** fires when all five conditions hold. You can change the thresholds, or switch the RSI and SMA
 conditions off, in the sidebar under ⚙️ Settings.

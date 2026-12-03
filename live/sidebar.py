@@ -7,7 +7,7 @@ import streamlit.components.v1 as components
 
 from live.indicators import MACD_RULES
 from live.ui import chart_link
-from live.ui import GREEN, MUTED, RED, engine
+from live.ui import AMBER, GREEN, MUTED, RED, engine
 
 # Runs inside Streamlit's same-origin component iframe and uses the parent page's window, so the sound and
 # desktop notification come from the app tab itself (allowed once you've clicked anywhere on the page).
@@ -61,21 +61,54 @@ show();
 """
 
 
-def _alert_html(a: dict) -> str:
+ZONE_HELP = """
+**Zone:** a stock enters the 🟢 buy zone (LONG) or 🔴 sell zone (SHORT) when it reaches **Ready** in Trade Picks:
+score ≥ 65, a fresh 15m MACD zero cross, matching OI build-up (long build-up to buy, short build-up to sell),
+RSI past 60 (40 for sells), LTP on the right side of SMA 20D, between 09:30 and 14:45.
+Entry = the price at that moment.
+
+**Exit**, whichever comes first:
+1. **Stop**: starts at the pick's stop, moves to the entry once the trade is 1R in profit, and to +1R once it is 2R in profit.
+2. **Target**: the pick's target level.
+3. **MACD reversed**: the 15m MACD line closes back on the other side of 0.
+4. **Time**: 15:15 IST, before the F&O close.
+
+The P&L shown assumes you entered at the alert price. Signals only: the app never places orders.
+"""
+
+
+def _zone_html(a: dict, t: dict) -> str:
     long = a["side"] == "LONG"
     c = GREEN if long else RED
-    t = pd.Timestamp(a["time"]).strftime("%H:%M")
-    return (f"<div style='display:flex;justify-content:space-between;gap:6px;padding:5px 8px;margin:3px 0;"
-            f"border-radius:8px;background:rgba(148,163,184,.07);border-left:3px solid {c};font-size:.82rem'>"
-            f"<span><b>{chart_link(a['symbol'])}</b> <span style='color:{c}'>{'▲ buy zone' if long else '▼ sell zone'}</span></span>"
-            f"<span style='color:{MUTED}'>{a['score']:.0f} · {t}</span></div>")
+    tm = pd.Timestamp(a["time"]).strftime("%H:%M")
+    last = t.get("last") if t else None
+    pnl = t.get("pnl") if t and t.get("pnl") is not None else \
+        ((1 if long else -1) * (last / a["entry"] - 1) * 100 if last and a["entry"] else None)
+    pc = MUTED if pnl is None else GREEN if pnl > 0 else RED if pnl < 0 else MUTED
+    if t and t.get("exit"):
+        px = t.get("exit_px")
+        good = (t.get("pnl") or 0) >= 0
+        state = (f"<span style='color:{GREEN if good else RED};font-weight:700'>EXIT</span> "
+                 f"<span style='color:{MUTED}'>{t['exit']} @ {px:.2f} · {pd.Timestamp(t['exit_time']).strftime('%H:%M')}</span>")
+    else:
+        stop = (t or {}).get("trail") or a["stop"]
+        state = (f"<span style='color:{AMBER};font-weight:700'>HOLD</span> "
+                 f"<span style='color:{MUTED}'>stop {stop:.2f} · target {a['target']:.2f}</span>")
+    pnl_s = f"<span style='color:{pc};font-weight:600'>{pnl:+.2f}%</span>" if pnl is not None else ""
+    return (f"<div style='padding:5px 8px;margin:3px 0;border-radius:8px;background:rgba(148,163,184,.07);"
+            f"border-left:3px solid {c};font-size:.8rem;line-height:1.35'>"
+            f"<div style='display:flex;justify-content:space-between;gap:6px'>"
+            f"<span><b>{chart_link(a['symbol'])}</b> <span style='color:{c}'>{'▲ buy' if long else '▼ sell'}</span> "
+            f"<span style='color:{MUTED}'>{tm}</span></span>{pnl_s}</div>"
+            f"<div style='color:{MUTED}'>in {a['entry']:.2f}" + (f" → {last:.2f}" if last else "") + "</div>"
+            f"<div>{state}</div></div>")
 
 
 def render(refresh: int):
     ss = st.session_state
     ss.setdefault("alerts_on", True)
     ss.setdefault("alert_sound", True)
-    ss.setdefault("alert_shorts", False)
+    ss.setdefault("alert_shorts", True)
     ss.setdefault("alert_desktop", True)
 
     with st.sidebar:
@@ -99,17 +132,41 @@ def render(refresh: int):
                                 .replace("__DESKTOP__", "true" if ss["alert_desktop"] else "false"), height=0)
             seen.update(a["id"] for a in new)
 
-            n = len(alerts)
-            head = "🔔 Buying zone" + (" / selling zone" if ss["alert_shorts"] else "")
-            st.markdown(f"**{head}** <span style='color:{MUTED}'>· {n} today</span>", unsafe_allow_html=True)
+            # exit signals: pop-up + sound, once each
+            exits = [x for x in (picks.exits if picks else []) if ss["alert_shorts"] or x["side"] == "LONG"]
+            xseen = ss.setdefault("exit_seen", {x["id"] for x in exits})
+            xnew = [x for x in exits if x["id"] not in xseen]
+            if xnew and ss["alerts_on"]:
+                for x in xnew:
+                    st.toast(f"🚪 **Exit {x['symbol']}** ({'long' if x['side'] == 'LONG' else 'short'}): {x['reason']} "
+                             f"@ {x['px']:.2f} · {x['pnl']:+.2f}%", icon="🚪")
+                components.html(_JS.replace("__ALERTS__", json.dumps(
+                    [{"title": f"Exit {x['symbol']}: {x['reason']}", "body": f"@ {x['px']:.2f} · {x['pnl']:+.2f}%"}
+                     for x in xnew]))
+                                .replace("__SOUND__", "true" if ss["alert_sound"] else "false")
+                                .replace("__DESKTOP__", "true" if ss["alert_desktop"] else "false"), height=0)
+            xseen.update(x["id"] for x in xnew)
+
+            track = picks.track if picks else {}
             if not ss["alerts_on"]:
-                st.caption("Alerts are off (Settings).")
-            if alerts:
-                st.markdown("".join(_alert_html(a) for a in reversed(alerts[-6:])), unsafe_allow_html=True)
-                if n > 6:
-                    st.caption(f"+{n - 6} earlier. All of them are in Trade Picks → Track record.")
-            else:
-                st.caption("No stock has reached Ready yet today. You'll get a pop-up and a sound when one does.")
+                st.caption("Pop-ups are off (Settings).")
+            sides = [("LONG", "🟢 Buy zone")] + ([("SHORT", "🔴 Sell zone")] if ss["alert_shorts"] else [])
+            for side, title in sides:
+                lst = [a for a in alerts if a["side"] == side]
+                live = [a for a in lst if not (track.get(a.get("key", "")) or {}).get("exit")]
+                st.markdown(f"**{title}** <span style='color:{MUTED}'>· {len(live)} hold · {len(lst) - len(live)} exited"
+                            f"</span>", unsafe_allow_html=True)
+                if not lst:
+                    st.caption("None yet today.")
+                    continue
+                newest = sorted(lst, key=lambda a: a["time"], reverse=True)
+                order = [a for a in newest if a in live] + [a for a in newest if a not in live]  # holding first
+                st.markdown("".join(_zone_html(a, track.get(a.get("key", ""))) for a in order[:8]),
+                            unsafe_allow_html=True)
+                if len(order) > 8:
+                    st.caption(f"+{len(order) - 8} more in Trade Picks → Track record.")
+            with st.popover("ℹ️ How zones and exits work", use_container_width=True):
+                st.markdown(ZONE_HELP)
 
         live_panel()
 
@@ -119,7 +176,7 @@ def render(refresh: int):
             st.toggle("Desktop notifications", key="alert_desktop")
             if ss["alert_desktop"]:
                 components.html(_PERMISSION, height=38)
-            st.toggle("Include selling zone (shorts)", key="alert_shorts")
+            st.toggle("Show selling zone (shorts)", key="alert_shorts")
             st.divider()
             st.select_slider("Refresh every", [5, 10, 30, 60], value=10, format_func=lambda s: f"{s}s", key="refresh")
             st.divider()
