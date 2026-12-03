@@ -8,7 +8,7 @@ from live.picks import __doc__ as PICKS_DOC
 from live.ui import AMBER, GREEN, MUTED, RED, card, color, engine, fmt
 
 STATUS_COLOR = {"Ready": GREEN, "Watch": AMBER, "Avoid": RED, "": MUTED}
-PART_NAMES = {"buildup": "OI build-up", "macd": "15m MACD", "vwap": "VWAP side", "rvol": "Relative volume",
+PART_NAMES = {"buildup": "OI build-up", "macd": "15m MACD", "rsi": "15m RSI", "sma": "SMA 20D", "vwap": "VWAP side", "rvol": "Relative volume",
               "move": "Day move", "trend": "Daily trend", "sector": "Sector", "market": "Market"}
 
 
@@ -41,7 +41,7 @@ def _table(rows: list) -> None:
     t = pd.DataFrame({
         "Status": df["status"].replace("", "—"), "Symbol": df["symbol"], "Side": df["side"], "Score": df["score"],
         "LTP": df["ltp"], "Chg %": df["chg_pct"], "Build-up": df["buildup"], "OI Chg %": df["oi_chg_pct"],
-        "OI 45m %": df["oi45"], "MACD": df["macd"], "VWAP %": df["vwap_pct"], "RVOL": df["rvol"],
+        "OI 45m %": df["oi45"], "MACD": df["macd"], "RSI": df["rsi"], "vs SMA 20D": df["sma_pct"], "VWAP %": df["vwap_pct"], "RVOL": df["rvol"],
         "Trend": df["mom"], "Sector": df["sector"] + df["quad"].map(lambda q: f" · {q}" if q else ""),
         "Stop": df["stop"], "Target": df["target"], "R:R": df["rr"], "Lot": df["lot"], "₹ risk/lot": df["risk_lot"],
         "Why": df["why"], "Avoid because": df["avoid"],
@@ -51,15 +51,17 @@ def _table(rows: list) -> None:
     sty = fn(lambda v: f"color:{STATUS_COLOR.get(v if v != '—' else '', MUTED)};font-weight:700", subset=["Status"])
     sty = fn(lambda v: f"color:{GREEN if v == 'LONG' else RED};font-weight:600", subset=["Side"])
     sty = fn(lambda v: f"color:{GREEN if v > 0 else RED if v < 0 else MUTED};font-weight:600"
-             if isinstance(v, float) and not pd.isna(v) else "", subset=["Chg %", "OI Chg %", "OI 45m %", "VWAP %"])
+             if isinstance(v, float) and not pd.isna(v) else "", subset=["Chg %", "OI Chg %", "OI 45m %", "vs SMA 20D", "VWAP %"])
     st.dataframe(sty, hide_index=True, use_container_width=True, height=min(38 + 35 * len(t), 640), column_config={
         "Score": st.column_config.ProgressColumn(format="%.0f", min_value=0, max_value=100,
-                                                 help=f"Ready ≥ {READY} (with fresh cross and matching build-up), "
+                                                 help=f"Ready ≥ {READY} (with fresh cross, matching build-up, RSI and SMA 20D on the right side), "
                                                       f"Watch ≥ {WATCH}"),
         "LTP": st.column_config.NumberColumn(format="%.2f"),
         "Chg %": st.column_config.NumberColumn(format="%+.2f%%"),
         "OI Chg %": st.column_config.NumberColumn(format="%+.1f%%", help="Futures OI vs previous day"),
         "OI 45m %": st.column_config.NumberColumn(format="%+.1f%%", help="Futures OI change in the last 45 minutes"),
+        "RSI": st.column_config.NumberColumn(format="%.0f", help="15m RSI(14), completed candles"),
+        "vs SMA 20D": st.column_config.NumberColumn(format="%+.1f%%", help="LTP vs daily SMA 20"),
         "VWAP %": st.column_config.NumberColumn(format="%+.2f%%", help="Price vs today's VWAP"),
         "RVOL": st.column_config.NumberColumn(format="%.1fx", help="Cross candle volume vs the same 15m slot on earlier days"),
         "Trend": st.column_config.NumberColumn(format="%+.0f", help="Daily momentum score (-100..+100)"),

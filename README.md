@@ -59,15 +59,18 @@ and short, and the stronger side is kept.
 | Part | Weight | What it measures |
 |---|---|---|
 | OI build-up | 20 | Long build-up for longs, short build-up for shorts; day OI change plus OI change in the last 45 min |
-| 15m MACD | 20 | Fresh cross in that direction (full), or histogram on that side (partial) |
-| Daily trend | 15 | The stock's daily momentum score |
-| VWAP side | 10 | Above VWAP for longs, below for shorts |
+| 15m MACD | 15 | Fresh cross in that direction (full), or histogram on that side (partial) |
+| 15m RSI(14) | 10 | Longs: 0 at RSI 50, full at 60. Shorts: 0 at 50, full at 40 |
+| SMA 20D | 10 | LTP on the right side of the daily SMA 20 (0.6), full at 2% beyond |
 | Relative volume | 10 | Cross-candle volume vs the same 15-minute slot on earlier days |
-| Day move | 10 | Day change in that direction |
+| Daily trend | 10 | The stock's daily momentum score |
 | Sector | 10 | Sector's rotation quadrant (Leading/Improving for longs, Weakening/Lagging for shorts) |
+| VWAP side | 5 | Above VWAP for longs, below for shorts |
+| Day move | 5 | Day change in that direction |
 | Market | 5 | NIFTY 50 direction; halved when India VIX > 20 |
 
-- **Ready**: score ≥ 65, a fresh MACD cross and matching build-up, between 09:30 and 14:45.
+- **Ready**: score ≥ 65, a fresh MACD cross and matching build-up, RSI ≥ 60 (≤ 40 for shorts) and LTP above SMA 20D
+  (below for shorts), between 09:30 and 14:45. The RSI and SMA checks follow the same switches as F&O Signals.
 - **Watch**: score ≥ 45.
 - **Avoid**: any of
   - in NSE's F&O ban list;

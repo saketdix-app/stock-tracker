@@ -5,12 +5,15 @@ For each stock both sides are scored and the stronger side is kept. Parts (each 
     OI build-up        20   Long build-up (price up, OI up) for longs / short build-up for shorts, scaled by
                             day OI change vs SIGNAL_OI_PCT (70%) and OI change in the last 45 min (30%, +1% = full).
                             Short covering / long unwinding count 0.35.
-    15m MACD           20   fresh cross in that direction within N candles = 1, histogram on that side only = 0.4
-    VWAP side          10   right side of VWAP: 0.5 at VWAP, 1 at 0.5% beyond; wrong side = 0
+    15m MACD           15   fresh cross in that direction within N candles = 1, histogram on that side only = 0.4
+    15m RSI(14)        10   longs: 0 at RSI 50, full at the RSI level (60); shorts: 0 at 50, full at 100 - level (40)
+    SMA 20D            10   LTP vs the daily SMA 20 (today's LTP as the 20th close): right side = 0.6, full at 2% beyond;
+                            wrong side = 0
+    VWAP side           5   right side of VWAP: 0.5 at VWAP, 1 at 0.5% beyond; wrong side = 0
     Relative volume    10   volume of the cross candle (or last candle) vs the same 15m slot on earlier days;
                             0 at 0.8x, full at 1.5x
-    Day move           10   day change in that direction vs SIGNAL_PRICE_PCT
-    Daily trend        15   the stock's daily momentum score (Stock Momentum page), full at +-50
+    Day move            5   day change in that direction vs SIGNAL_PRICE_PCT
+    Daily trend        10   the stock's daily momentum score (Stock Momentum page), full at +-50
     Sector             10   sector's rotation quadrant vs NIFTY 50 (weekly): longs like Leading/Improving,
                             shorts like Weakening/Lagging
     Market              5   NIFTY 50 direction today; halved when India VIX > 20
@@ -24,7 +27,9 @@ Risk levels (on the stock price, 15m chart):
 Status
     Avoid   in the F&O ban list, results/board meeting/corporate event today or within 2 days, >20% move
             (split/bonus), thin futures (< Rs 25 cr turnover pace), or R:R below 1.5
-    Ready   score >= 65, fresh MACD cross and matching build-up, between 09:30 and 14:45 IST
+    Ready   score >= 65, fresh MACD cross and matching build-up, RSI past the level (>= 60 long, <= 40 short) and
+            LTP on the right side of SMA 20D, between 09:30 and 14:45 IST
+            (the RSI and SMA checks follow the switches under Settings, shared with F&O Signals)
     Watch   score >= 45 (or Ready outside the entry window)
 Screening only: not a recommendation to buy or sell. The weights are not backtested; the track record shows how
 Ready and Watch picks actually moved (1 hour later, at the close, and whether target or stop was hit first).
@@ -52,7 +57,8 @@ SECTOR_ORDER = ["NIFTY PSU BANK", "NIFTY BANK", "NIFTY IT", "NIFTY PHARMA", "NIF
                 "NIFTY HEALTHCARE INDEX", "NIFTY FINANCIAL SERVICES", "NIFTY INFRASTRUCTURE", "NIFTY CPSE", "NIFTY PSE"]
 QUAD_SCORE = {1: {"Leading": 1.0, "Improving": 0.8, "Weakening": 0.3, "Lagging": 0.0},
               -1: {"Lagging": 1.0, "Weakening": 0.8, "Improving": 0.3, "Leading": 0.0}}
-WEIGHTS = {"buildup": 20, "macd": 20, "vwap": 10, "rvol": 10, "move": 10, "trend": 15, "sector": 10, "market": 5}
+WEIGHTS = {"buildup": 20, "macd": 15, "rsi": 10, "sma": 10, "vwap": 5, "rvol": 10, "move": 5, "trend": 10,
+           "sector": 10, "market": 5}
 READY, WATCH = 65, 45
 MIN_RR = 1.5
 MIN_TURNOVER_CR = 25
@@ -185,10 +191,17 @@ class Picks:
         market = 0.5 if pd.isna(nc) else (1.0 if d * nc > 0.3 else 0.5 if abs(nc) <= 0.3 else 0.0)
         if not pd.isna(vix) and vix > 20:
             market *= 0.5
-        parts = {"buildup": build, "macd": macd, "vwap": vwap, "rvol": rvol, "move": move, "trend": trend,
+        lvl = float(st.get("rsi_level", 60))
+        r = m.get("rsi")
+        rsi = 0.5 if r is None else _clip(d * (r - 50) / (lvl - 50), 0, 1)
+        rsi_ok = r is not None and (r >= lvl if d == 1 else r <= 100 - lvl)
+        sp = ctx["sma_pct"]
+        sma = 0.5 if sp is None else (0.6 + 0.4 * _clip(d * sp / 2, 0, 1) if d * sp > 0 else 0.0)
+        sma_ok = sp is not None and d * sp > 0
+        parts = {"buildup": build, "macd": macd, "rsi": rsi, "sma": sma, "vwap": vwap, "rvol": rvol, "move": move, "trend": trend,
                  "sector": sector, "market": market}
         score = sum(WEIGHTS[k] * v for k, v in parts.items())
-        return score, {**parts, "fresh": fresh}
+        return score, {**parts, "fresh": fresh, "rsi_ok": rsi_ok, "sma_ok": sma_ok}
 
     def _levels(self, d: int, ltp: float, bars: List[list], atr: Optional[float], q: dict, f: dict):
         if not atr or not bars:
@@ -233,7 +246,8 @@ class Picks:
             q = e.cash.quotes.get(s.name) or {}
             f = e.cash.feat.get(s.name) or {}
             sec = self._sector_of.get(s.name)
-            ctx = {"chg": chg, "oi_chg": oi_chg, "oi45": s.oi_change_since(45), "macd": m,
+            sma20 = e.sma20d(s.name, s.ltp)
+            ctx = {"sma_pct": (s.ltp / sma20 - 1) * 100 if sma20 else None, "sma20": sma20, "chg": chg, "oi_chg": oi_chg, "oi45": s.oi_change_since(45), "macd": m,
                    "vwap_pct": cr.get("vwap_pct"), "rvol": _slot_rvol(bars, idx) if idx >= 0 and bars else None,
                    "mom": cr.get("score"), "quad": quads.get(sec), "mkt": mkt}
             (sl, pl), (ss, ps) = self._score_side(1, ctx), self._score_side(-1, ctx)
@@ -266,9 +280,11 @@ class Picks:
                 avoid.append("not enough candles")
 
             strong_build = build == ("Long build-up" if d == 1 else "Short build-up")
+            use_rsi, use_sma = e.settings.get("use_rsi", True), e.settings.get("use_sma", True)
+            gates = (not use_rsi or parts["rsi_ok"]) and (not use_sma or parts["sma_ok"])
             if avoid:
                 status = "Avoid"
-            elif score >= READY and parts["fresh"] and strong_build:
+            elif score >= READY and parts["fresh"] and strong_build and gates:
                 status = "Ready" if in_window else "Watch"
             elif score >= WATCH:
                 status = "Watch"
@@ -282,19 +298,28 @@ class Picks:
                 why.append(f"OI {ctx['oi45']:+.1f}% in 45m")
             if parts["fresh"]:
                 why.append(f"MACD {'bull' if d == 1 else 'bear'} cross {m.get('cross_ago')} bar(s) ago")
+            if m.get("rsi") is not None:
+                why.append(f"RSI {m['rsi']:.0f}")
+            if ctx["sma_pct"] is not None:
+                why.append(f"{'above' if ctx['sma_pct'] > 0 else 'below'} SMA 20D {ctx['sma_pct']:+.1f}%")
             if ctx["vwap_pct"] is not None:
                 why.append(f"{'above' if ctx['vwap_pct'] > 0 else 'below'} VWAP {ctx['vwap_pct']:+.2f}%")
             if ctx["rvol"] is not None:
                 why.append(f"RVOL {ctx['rvol']:.1f}x")
             if ctx["quad"]:
                 why.append(f"sector {ctx['quad']}")
+            if status == "Watch" and parts["fresh"] and strong_build and score >= READY and not gates:
+                miss = [x for x, ok in ((f"RSI past {e.settings.get('rsi_level', 60):g}", parts["rsi_ok"] or not use_rsi),
+                                        ("right side of SMA 20D", parts["sma_ok"] or not use_sma)) if not ok]
+                why.append("Ready needs " + " and ".join(miss))
             if status in ("Ready", "Watch") and not in_window and parts["fresh"] and strong_build \
-                    and score >= READY:
+                    and score >= READY and gates:
                 why.append("outside 09:30-14:45 entry window")
             out.append({
                 "symbol": s.name, "side": "LONG" if d == 1 else "SHORT", "status": status, "score": round(score, 1),
                 "ltp": s.ltp, "chg_pct": chg, "fut_ltp": s.fut_ltp, "oi_chg_pct": oi_chg, "oi45": ctx["oi45"],
                 "buildup": build, "macd": m.get("cross") if parts["fresh"] else (m.get("trend") or "").lower(),
+                "rsi": m.get("rsi"), "sma20": ctx["sma20"], "sma_pct": ctx["sma_pct"],
                 "vwap_pct": ctx["vwap_pct"], "rvol": ctx["rvol"], "mom": ctx["mom"],
                 "sector": (sec or "").replace("NIFTY ", "").replace(" INDEX", ""), "quad": ctx["quad"] or "",
                 "atr": atr, "stop": stop, "target": target, "rr": rr, "lot": lot, "risk_lot": risk_lot,
