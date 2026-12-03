@@ -9,7 +9,7 @@ from live.ui import AMBER, GREEN, MUTED, RED, card, click_df, color, engine, fmt
 
 STATUS_COLOR = {"Ready": GREEN, "Watch": AMBER, "Avoid": RED, "": MUTED}
 PART_NAMES = {"buildup": "OI build-up", "macd": "15m MACD", "rsi": "15m RSI", "sma": "SMA 20D", "vwap": "VWAP side", "rvol": "Relative volume",
-              "move": "Day move", "trend": "Daily trend", "sector": "Sector", "market": "Market"}
+              "disp": "Displacement", "trend": "Daily trend", "sector": "Sector", "market": "Market"}
 
 
 def _market_cards(p: Picks):
@@ -39,15 +39,15 @@ def _market_cards(p: Picks):
 def _table(rows: list) -> None:
     df = pd.DataFrame(rows)
     for c in ("ltp", "chg_pct", "oi_chg_pct", "oi45", "rsi", "sma_pct", "vwap_pct", "rvol", "mom", "stop", "target",
-              "rr", "risk_lot", "score"):
+              "target2r", "disp", "from_open", "rr", "risk_lot", "score"):
         if c in df:
             df[c] = pd.to_numeric(df[c], errors="coerce")
     t = pd.DataFrame({
         "Status": df["status"].replace("", "—"), "Symbol": df["symbol"], "Side": df["side"], "Score": df["score"],
-        "LTP": df["ltp"], "Chg %": df["chg_pct"], "Build-up": df["buildup"], "OI Chg %": df["oi_chg_pct"],
+        "LTP": df["ltp"], "Chg %": df["chg_pct"], "Disp": df["disp"], "PDH/PDL": df["levels"], "Build-up": df["buildup"], "OI Chg %": df["oi_chg_pct"],
         "OI 45m %": df["oi45"], "MACD": df["macd"], "RSI": df["rsi"], "vs SMA 20D": df["sma_pct"], "VWAP %": df["vwap_pct"], "RVOL": df["rvol"],
         "Trend": df["mom"], "Sector": df["sector"] + df["quad"].map(lambda q: f" · {q}" if q else ""),
-        "Stop": df["stop"], "Target": df["target"], "R:R": df["rr"], "Lot": df["lot"], "₹ risk/lot": df["risk_lot"],
+        "Stop": df["stop"], "Target": df["target"], "2R": df["target2r"], "R:R": df["rr"], "Lot": df["lot"], "₹ risk/lot": df["risk_lot"],
         "Why": df["why"], "Avoid because": df["avoid"],
     })
     sty = t.style
@@ -70,7 +70,10 @@ def _table(rows: list) -> None:
         "RVOL": st.column_config.NumberColumn(format="%.1fx", help="Cross candle volume vs the same 15m slot on earlier days"),
         "Trend": st.column_config.NumberColumn(format="%+.0f", help="Daily momentum score (-100..+100)"),
         "Stop": st.column_config.NumberColumn(format="%.2f"),
-        "Target": st.column_config.NumberColumn(format="%.2f"),
+        "Target": st.column_config.NumberColumn(format="%.2f", help="Nearest day / prev-day / 20-day / 52-week level at least 1 ATR away"),
+        "2R": st.column_config.NumberColumn(format="%.2f", help="Entry + 2 × stop distance"),
+        "Disp": st.column_config.NumberColumn(format="%+.2fx", help="Move from today's open ÷ the stock's average daily range (20 days)"),
+        "PDH/PDL": st.column_config.TextColumn(help="Previous day's high / low: above/below = broken now, swept = went past and came back"),
         "R:R": st.column_config.NumberColumn(format="%.1f", help=f"Reward / risk. Below {MIN_RR} = Avoid"),
         "Lot": st.column_config.NumberColumn(format="%d"),
         "₹ risk/lot": st.column_config.NumberColumn(format="₹%.0f", help="Stop distance × lot size"),
@@ -161,7 +164,7 @@ def render(refresh: int):
             if r["avoid"]:
                 st.markdown(f"<span style='color:{RED}'>Avoid: {r['avoid']}</span>", unsafe_allow_html=True)
             if r["stop"]:
-                st.markdown(f"Entry ≈ {r['ltp']:.2f} · stop {r['stop']:.2f} · target {r['target']:.2f} · "
+                st.markdown(f"Entry ≈ {r['ltp']:.2f} · stop {r['stop']:.2f} · target {r['target']:.2f} · 2R {r['target2r']:.2f} · "
                             f"R:R {r['rr']:.1f} · ATR(15m) {r['atr']:.2f}  \n"
                             f"Risk per lot ({r['lot']}): **₹{r['risk_lot']:,.0f}**")
 

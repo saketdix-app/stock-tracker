@@ -206,6 +206,7 @@ class CashMarket:
             "avgvol20": float(v.iloc[-20:].mean()),
             "c20": float(c.iloc[-20]), "c5": float(c.iloc[-5]),
             "ph": float(h.iloc[-1]), "pl": float(l.iloc[-1]),  # previous session high / low
+            "rng20": float(((h - l) / c).iloc[-20:].mean() * 100),  # average daily range, % of close
         }
 
     # ------------------------------------------------------------ indices

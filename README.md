@@ -80,10 +80,10 @@ and short, and the stronger side is kept.
 | 15m RSI(14) | 10 | Longs: 0 at RSI 50, full at 60. Shorts: 0 at 50, full at 40 |
 | SMA 20D | 10 | LTP on the right side of the daily SMA 20 (0.6), full at 2% beyond |
 | Relative volume | 10 | Cross-candle volume vs the same 15-minute slot on earlier days |
-| Daily trend | 10 | The stock's daily momentum score |
+| Displacement | 10 | Move from today's open ÷ the stock's average daily range (20 days); full at 0.75× the range |
+| Daily trend | 5 | The stock's daily momentum score |
 | Sector | 10 | Sector's rotation quadrant (Leading/Improving for longs, Weakening/Lagging for shorts) |
 | VWAP side | 5 | Above VWAP for longs, below for shorts |
-| Day move | 5 | Day change in that direction |
 | Market | 5 | NIFTY 50 direction; halved when India VIX > 20 |
 
 - **Ready**: score ≥ 65, a fresh MACD cross and matching build-up, RSI ≥ 60 (≤ 40 for shorts) and LTP above SMA 20D
@@ -96,8 +96,9 @@ and short, and the stronger side is kept.
   - thin futures;
   - reward-to-risk below 1.5.
 
-Each candidate shows an ATR/swing-based stop, a target at the nearest resistance or support, R:R, rupee risk per lot,
-and a one-line reason.
+Each candidate shows an ATR/swing-based stop, a target at the nearest resistance or support, a 2R target
+(entry + 2 × the stop distance), R:R, rupee risk per lot, a PDH/PDL tag (above PDH / below PDL = yesterday's high or
+low broken now; swept = went past it and came back) and a one-line reason.
 
 The **track record** logs every Ready and Watch pick, with entry, stop and target, to `data/picks_<date>.json`.
 It records whether the target or stop was hit first, the move after 1 hour and at the close, and the best and worst

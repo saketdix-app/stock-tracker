@@ -14,8 +14,12 @@ For each stock both sides are scored and the stronger side is kept. Parts (each 
     VWAP side           5   right side of VWAP: 0.5 at VWAP, 1 at 0.5% beyond; wrong side = 0
     Relative volume    10   volume of the cross candle (or last candle) vs the same 15m slot on earlier days;
                             0 at 0.8x, full at 1.5x
-    Day move            5   day change in that direction vs SIGNAL_PRICE_PCT
-    Daily trend        10   the stock's daily momentum score (Stock Momentum page), full at +-50
+    Displacement       10   move from today's open divided by the stock's normal daily range
+                            (average of (high - low) / close over the last 20 sessions): 0 at the open,
+                            full at 0.75x the normal range in that direction. A 2% move counts more on a stock
+                            that usually moves 1% a day than on one that moves 4%. Falls back to the day change
+                            vs SIGNAL_PRICE_PCT until daily history has loaded.
+    Daily trend         5   the stock's daily momentum score (Stock Momentum page), full at +-50
     Sector             10   sector's rotation quadrant vs NIFTY 50 (weekly): longs like Leading/Improving,
                             shorts like Weakening/Lagging
     Market              5   NIFTY 50 direction today; halved when India VIX > 20
@@ -24,7 +28,12 @@ Risk levels (on the stock price, 15m chart):
     stop    swing low (long) / swing high (short) of the last 6 completed candles, kept between 0.75 and 2.5 ATR(14)
     target  nearest of day high, previous-day high, 20-day high, 52-week high at least 1 ATR away (mirror for shorts),
             otherwise 3 ATR
-    R:R     reward / risk.  Risk per lot = stop distance x lot size.
+    2R      entry + 2 x the stop distance (minus for shorts): a fixed reward of twice the risk
+    R:R     reward / risk to the level target.  Risk per lot = stop distance x lot size.
+
+PDH / PDL tag (previous day's high / low):
+    above PDH / below PDL       price is beyond yesterday's high / low now (breakout / breakdown)
+    swept PDH / swept PDL       today's high / low went beyond it but price came back (failed break, a trap)
 
 Status
     Avoid   in the F&O ban list, results/board meeting/corporate event today or within 2 days, >20% move
@@ -60,7 +69,7 @@ SECTOR_ORDER = ["NIFTY PSU BANK", "NIFTY BANK", "NIFTY IT", "NIFTY PHARMA", "NIF
                 "NIFTY HEALTHCARE INDEX", "NIFTY FINANCIAL SERVICES", "NIFTY INFRASTRUCTURE", "NIFTY CPSE", "NIFTY PSE"]
 QUAD_SCORE = {1: {"Leading": 1.0, "Improving": 0.8, "Weakening": 0.3, "Lagging": 0.0},
               -1: {"Lagging": 1.0, "Weakening": 0.8, "Improving": 0.3, "Leading": 0.0}}
-WEIGHTS = {"buildup": 20, "macd": 15, "rsi": 10, "sma": 10, "vwap": 5, "rvol": 10, "move": 5, "trend": 10,
+WEIGHTS = {"buildup": 20, "macd": 15, "rsi": 10, "sma": 10, "vwap": 5, "rvol": 10, "disp": 10, "trend": 5,
            "sector": 10, "market": 5}
 READY, WATCH = 65, 45
 MIN_RR = 1.5
@@ -187,7 +196,8 @@ class Picks:
         vw = ctx["vwap_pct"]
         vwap = 0.5 if vw is None else (0.5 + 0.5 * _clip(d * vw / 0.5, 0, 1) if d * vw > 0 else 0.0)
         rvol = 0.5 if ctx["rvol"] is None else _clip((ctx["rvol"] - 0.8) / 0.7, 0, 1)
-        move = _clip(d * (chg or 0) / st["price_pct"], 0, 1)
+        dp = ctx["disp"]
+        disp = _clip(d * dp / 0.75, 0, 1) if dp is not None else _clip(d * (chg or 0) / st["price_pct"], 0, 1)
         trend = 0.5 if ctx["mom"] is None else _clip(d * ctx["mom"] / 50, 0, 1)
         sector = QUAD_SCORE[d].get(ctx["quad"], 0.5)
         nc, vix = ctx["mkt"]["nifty_chg"], ctx["mkt"]["vix"]
@@ -201,7 +211,7 @@ class Picks:
         sp = ctx["sma_pct"]
         sma = 0.5 if sp is None else (0.6 + 0.4 * _clip(d * sp / 2, 0, 1) if d * sp > 0 else 0.0)
         sma_ok = sp is not None and d * sp > 0
-        parts = {"buildup": build, "macd": macd, "rsi": rsi, "sma": sma, "vwap": vwap, "rvol": rvol, "move": move, "trend": trend,
+        parts = {"buildup": build, "macd": macd, "rsi": rsi, "sma": sma, "vwap": vwap, "rvol": rvol, "disp": disp, "trend": trend,
                  "sector": sector, "market": market}
         score = sum(WEIGHTS[k] * v for k, v in parts.items())
         return score, {**parts, "fresh": fresh, "rsi_ok": rsi_ok, "sma_ok": sma_ok}
@@ -250,15 +260,26 @@ class Picks:
             f = e.cash.feat.get(s.name) or {}
             sec = self._sector_of.get(s.name)
             sma20 = e.sma20d(s.name, s.ltp)
+            opn, rng = q.get("open"), f.get("rng20")
+            from_open = (s.ltp / opn - 1) * 100 if opn else None
+            disp = from_open / rng if from_open is not None and rng else None
+            lv = []
+            hi, lo = max(q.get("high") or s.ltp, s.ltp), min(q.get("low") or s.ltp, s.ltp)
+            if f.get("ph"):
+                lv.append("above PDH" if s.ltp > f["ph"] else "swept PDH" if hi > f["ph"] else "")
+            if f.get("pl"):
+                lv.append("below PDL" if s.ltp < f["pl"] else "swept PDL" if lo < f["pl"] else "")
+            levels = ", ".join(x for x in lv if x)
             ctx = {"sma_pct": (s.ltp / sma20 - 1) * 100 if sma20 else None, "sma20": sma20, "chg": chg, "oi_chg": oi_chg, "oi45": s.oi_change_since(45), "macd": m,
                    "vwap_pct": cr.get("vwap_pct"), "rvol": _slot_rvol(bars, idx) if idx >= 0 and bars else None,
-                   "mom": cr.get("score"), "quad": quads.get(sec), "mkt": mkt}
+                   "mom": cr.get("score"), "quad": quads.get(sec), "mkt": mkt, "disp": disp}
             (sl, pl), (ss, ps) = self._score_side(1, ctx), self._score_side(-1, ctx)
             d, score, parts = (1, sl, pl) if sl >= ss else (-1, ss, ps)
             atr = _atr(bars)
             stop, target, rr = self._levels(d, s.ltp, bars, atr, q, f)
             lot = s.u.lot
             risk_lot = abs(s.ltp - stop) * lot if stop else None
+            target2r = s.ltp + 2 * (s.ltp - stop) if stop else None
 
             if oi_chg is None:
                 build = "—"
@@ -305,6 +326,10 @@ class Picks:
                 why.append(f"RSI {m['rsi']:.0f}")
             if ctx["sma_pct"] is not None:
                 why.append(f"{'above' if ctx['sma_pct'] > 0 else 'below'} SMA 20D {ctx['sma_pct']:+.1f}%")
+            if disp is not None and abs(disp) >= 0.3:
+                why.append(f"displacement {disp:+.1f}x range ({from_open:+.1f}% from open)")
+            if levels:
+                why.append(levels)
             if ctx["vwap_pct"] is not None:
                 why.append(f"{'above' if ctx['vwap_pct'] > 0 else 'below'} VWAP {ctx['vwap_pct']:+.2f}%")
             if ctx["rvol"] is not None:
@@ -325,7 +350,8 @@ class Picks:
                 "rsi": m.get("rsi"), "sma20": ctx["sma20"], "sma_pct": ctx["sma_pct"],
                 "vwap_pct": ctx["vwap_pct"], "rvol": ctx["rvol"], "mom": ctx["mom"],
                 "sector": (sec or "").replace("NIFTY ", "").replace(" INDEX", ""), "quad": ctx["quad"] or "",
-                "atr": atr, "stop": stop, "target": target, "rr": rr, "lot": lot, "risk_lot": risk_lot,
+                "from_open": from_open, "disp": disp, "rng20": rng, "levels": levels,
+                "atr": atr, "stop": stop, "target": target, "target2r": target2r, "rr": rr, "lot": lot, "risk_lot": risk_lot,
                 "turnover_cr": turnover, "avoid": ", ".join(avoid), "why": "; ".join(why),
                 **{f"p_{k}": WEIGHTS[k] * parts[k] for k in WEIGHTS},
             })
