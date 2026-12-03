@@ -126,6 +126,12 @@ def render(refresh: int):
                                                            float(engine.settings["price_pct"]), 0.1)
             engine.settings["oi_pct"] = st.number_input("Futures OI rise ≥ %", 0.1, 100.0,
                                                         float(engine.settings["oi_pct"]), 0.5)
+            rules = {"signal0": "Signal line crosses 0", "cross": "MACD crosses signal line"}
+            engine.settings["macd_rule"] = st.radio(
+                "MACD rule", list(rules), format_func=rules.get,
+                index=list(rules).index(engine.settings.get("macd_rule", "signal0")),
+                help="Signal line = 9-period EMA of the MACD line. 'Crosses 0' is slower and confirms the trend; "
+                     "'MACD crosses signal line' is the earlier, faster turn.")
             engine.settings["cross_within"] = st.slider("MACD cross within last N candles", 1, 8,
                                                         int(engine.settings["cross_within"]))
             engine.settings["use_rsi"] = st.toggle("Require 15m RSI ≥ level (≤ 100 − level for SELL) · signals and Ready picks",

@@ -45,7 +45,8 @@ def render(refresh: int):
                                           color(row["oi_chg_pct"])), unsafe_allow_html=True)
                     ct = row["cross_time"]
                     cross_txt = f"{row['cross']} cross {ct:%H:%M}" if row["cross"] else "no recent cross"
-                    cols[2].markdown(card("MACD (15m)", row["trend"] or "—", cross_txt,
+                    cols[2].markdown(card("Signal line (15m)" if engine.settings.get("macd_rule", "signal0") == "signal0"
+                                          else "MACD (15m)", row["trend"] or "—", cross_txt,
                                           GREEN if row["trend"] == "BULL" else RED if row["trend"] == "BEAR" else MUTED),
                                      unsafe_allow_html=True)
                     sig = row["signal"] or "—"
@@ -55,7 +56,8 @@ def render(refresh: int):
                     o = engine.settings["oi_pct"]
                     side = "sell" if (row["chg_pct"] or 0) < 0 else "buy"
                     conds = [(f"Price {'≤ -' if side == 'sell' else '≥ +'}{p:g}%", row[f"price_ok_{side}"]),
-                             (f"MACD {'bear' if side == 'sell' else 'bull'} cross", row[f"macd_ok_{side}"]),
+                             ((f"Signal {'↓' if side == 'sell' else '↑'} 0" if engine.settings.get("macd_rule", "signal0") == "signal0"
+                               else f"MACD {'bear' if side == 'sell' else 'bull'} cross"), row[f"macd_ok_{side}"]),
                              (f"OI ≥ +{o:g}%", row["oi_ok"])]
                     lv = float(engine.settings.get("rsi_level", 60))
                     rv = f" ({row['rsi']:.0f})" if row.get("rsi") is not None else ""
@@ -86,10 +88,13 @@ def render(refresh: int):
         _rsi_s = f", RSI ≤ {100 - _lv:g}" if _st.get("use_rsi", True) else ""
         _sma_b = ", LTP above SMA 20D" if _st.get("use_sma", True) else ""
         _sma_s = ", LTP below SMA 20D" if _st.get("use_sma", True) else ""
-        st.caption(f"**BUY**: day move ≥ +{_st['price_pct']:g}%, 15m MACD crosses above its signal line, "
+        _s0 = _st.get("macd_rule", "signal0") == "signal0"
+        _mb = "15m MACD signal line crosses above 0" if _s0 else "15m MACD crosses above its signal line"
+        _ms = "signal line crosses below 0" if _s0 else "MACD crosses below"
+        st.caption(f"**BUY**: day move ≥ +{_st['price_pct']:g}%, {_mb} (within {_st['cross_within']} candles), "
                    f"futures OI up ≥ {_st['oi_pct']:g}%{_rsi_b}{_sma_b}.  **SELL**: day move ≤ −{_st['price_pct']:g}%, "
-                   f"MACD crosses below, OI up ≥ {_st['oi_pct']:g}% (short build-up){_rsi_s}{_sma_s}. "
-                   "OI = near + next month futures vs previous day. SMA 20D uses today's LTP as the 20th close. "
+                   f"{_ms}, OI up ≥ {_st['oi_pct']:g}% (short build-up){_rsi_s}{_sma_s}. "
+                   "Signal line = 9-period EMA of the MACD line. OI = near + next month futures vs previous day. SMA 20D uses today's LTP as the 20th close. "
                    "Change the thresholds or switch RSI / SMA off in the sidebar under ⚙️ Settings.")
         @st.fragment(run_every=refresh)
         def signals_panel():

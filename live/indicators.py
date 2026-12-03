@@ -9,10 +9,11 @@ def macd(close: pd.Series, fast: int = 12, slow: int = 26, signal: int = 9) -> p
     return pd.DataFrame({"macd": line, "signal": sig, "hist": line - sig})
 
 
-def last_cross(m: pd.DataFrame, within: int) -> Tuple[Optional[str], Optional[pd.Timestamp], Optional[int]]:
-    """Most recent MACD/signal cross in the last `within` candles of `m`.
+def last_cross(m: pd.DataFrame, within: int, col: str = "hist") -> Tuple[Optional[str], Optional[pd.Timestamp], Optional[int]]:
+    """Most recent zero cross of m[col] in the last `within` candles.
+    col="hist": MACD line crossing its signal line.  col="signal": signal line (9 EMA of MACD) crossing 0.
     Returns (side, candle_time, candles_ago) where side is 'BULL' or 'BEAR'."""
-    d = m["hist"].values
+    d = m[col].values
     n = len(d)
     for i in range(n - 1, max(n - 1 - within, 0), -1):
         if d[i - 1] <= 0 < d[i]:
