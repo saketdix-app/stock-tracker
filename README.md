@@ -1,4 +1,6 @@
-# Saket Market: NSE F&O and stock momentum dashboard
+# Stock Market: NSE F&O and stock momentum dashboard
+
+Created by Saket ❤️
 
 A live dashboard for NSE, running locally on your Mac. It uses live data from **Angel One SmartAPI**, **Zerodha Kite Connect**,
 or **both side by side**, plus NSE.
@@ -206,12 +208,22 @@ The label is a keyword count on the headline, with "not" and "despite" handled. 
 each item. It reads headlines, not articles, so check before acting on it.
 
 ### Charts
-Every chart (F&O Charts tab, Stock Momentum, Scanner) has four panels: price, volume, RSI(14) and MACD(12,26,9).
-- **SMA 20D** (blue) and **SMA 50D** (amber), plus SMA 200D on daily charts. On 15m charts they're the daily SMAs, one level per day.
-- ▲▼ MACD crosses its signal line.
-- ◆ RSI crosses above 60 (dotted line on the RSI panel).
-- ★ MACD signal line crosses 0 (amber = up, pink = down).
-- Each chart lists recent news that mentions the stock.
+Charts use TradingView's open-source Lightweight Charts with the app's own data (`live/tvchart.py`, `live/ohlc.py`).
+They appear in the chart pop-up, on the **Market → Chart** page (full width, any stock), on the F&O Charts tab,
+in the Scanner and in Stock Momentum.
+
+- **Timeframes**: 1m, 5m, 15m, 30m, 1h, 1D, 1W, 1M for every stock. F&O stocks on 15m use the app's live candles;
+  the rest comes from Yahoo (cached for 60 seconds), with today's bar updated from the live price.
+- **Chart types**: candles, hollow candles, Heikin Ashi, bars, line, area.
+- **ƒx Indicators**: SMA 20 / 50 / 200, EMA 9 / 21, Bollinger Bands (20, 2), VWAP (intraday), Supertrend (10, 3),
+  volume, RSI (14) pane with 70 / 60 / 30 lines, MACD (12, 26, 9) pane. Your choices are remembered in the browser.
+- **Markers**: M0 = MACD line crosses 0, R60 = RSI crosses above 60, S0 = signal line crosses 0.
+- **Drawing**: trend line and horizontal line, saved per stock and timeframe in the browser; ✕ Clear removes them.
+- **Legend**: open, high, low, close, change, volume, SMA, RSI and MACD under the crosshair.
+- **Details strip**: day open, high, low, previous close, VWAP, volume, 52-week range and, for F&O stocks, futures LTP, OI,
+  OI change and lot size.
+- Scroll to zoom, drag to pan, drag the pane separators to resize. Charts don't auto-refresh, so your zoom and
+  drawings stay put; press ↻ Refresh for the latest candles.
 
 ## Data sources
 

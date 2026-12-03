@@ -89,25 +89,16 @@ def render(refresh: int):
 
     st.markdown("#### 📊 Chart")
 
-    @st.fragment(run_every=max(refresh, 15))
+    @st.fragment
     def chart_section(tf, within):
-        # A fragment of its own, so it appears as soon as the data has loaded and keeps refreshing.
+        # Not auto-refreshed, so zoom and drawings stay; Refresh loads new candles.
         rows, _ = engine.scanner.get(tf, within)
         names = [r["symbol"] for r in rows if r["setup"]] or [r["symbol"] for r in rows]
         if not names:
             st.info("The chart appears here once the scan has data.")
+            st.button("Check again", key="sc_retry")
             return
-        a, b, c = st.columns([3, 2, 2])
-        sym = a.selectbox("Stock", names, key="sc_sym")
-        ctf = b.segmented_control("Chart", ["Daily", "15m"], default=tf, key="sc_ctf") or tf
-        rng = c.segmented_control("Range", list(chartview.ranges(ctf)), default="6M" if ctf == "Daily" else "2D",
-                                  key=f"sc_rng_{ctf}") or ("6M" if ctf == "Daily" else "2D")
-        fig, msg = chartview.figure(sym, ctf, rng)
-        if fig is None:
-            st.info(msg)
-        else:
-            st.plotly_chart(fig, use_container_width=True, config={"displaylogo": False})
-            chartview.legend_note()
-        chartview.news_list(sym)
+        sym = st.selectbox("Stock", names, key="sc_sym")
+        chartview.chart_block(sym, "sc", height=600, tf_default="1D" if tf == "Daily" else "15m")
 
     chart_section(tf, within)

@@ -1,7 +1,8 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="220" height="40" viewBox="0 0 220 40">
+<svg xmlns="http://www.w3.org/2000/svg" width="240" height="48" viewBox="0 0 240 48">
   <defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">
     <stop offset="0" stop-color="#6366f1"/><stop offset="1" stop-color="#22c55e"/></linearGradient></defs>
-  <rect x="2" y="4" width="32" height="32" rx="8" fill="url(#g)"/>
-  <polyline points="8,27 15,19 20,23 28,12" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
-  <text x="44" y="27" font-family="Helvetica, Arial, sans-serif" font-size="19" font-weight="700" fill="#6366f1">Saket<tspan fill="#22c55e"> Market</tspan></text>
+  <rect x="2" y="6" width="34" height="34" rx="9" fill="url(#g)"/>
+  <polyline points="9,30 16,21 22,26 30,14" fill="none" stroke="#fff" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+  <text x="46" y="25" font-family="Helvetica, Arial, sans-serif" font-size="19" font-weight="700" fill="#6366f1">Stock<tspan fill="#22c55e"> Market</tspan></text>
+  <text x="47" y="41" font-family="Helvetica, Arial, sans-serif" font-size="10.5" fill="#94a3b8">Created by Saket <tspan fill="#ef4444">❤</tspan></text>
 </svg>

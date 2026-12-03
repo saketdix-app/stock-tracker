@@ -145,15 +145,13 @@ def render(refresh: int):
 
     panel(idx, flt, q)
 
-    st.markdown("#### 📈 Daily chart")
+    st.markdown("#### 📈 Chart")
     members = cash.members.get(idx, [])
     if members:
-        a, b = st.columns([3, 2])
-        sym = a.selectbox("Stock", members, key="stk_chart_sym")
-        rng = b.segmented_control("Range", list(chartview.DAILY_RANGES), default="6M", key="stk_rng") or "6M"
+        sym = st.selectbox("Stock", members, key="stk_chart_sym")
 
         @st.fragment(run_every=max(refresh, 10))
-        def detail(sym, rng):
+        def detail(sym):
             row = next(iter(cash.rows([sym])), {})
             if row.get("score") is not None:
                 cc = st.columns(5)
@@ -171,12 +169,6 @@ def render(refresh: int):
                 if row["tags"]:
                     st.markdown("".join(f'<span class="tag">{t}</span>' for t in row["tags"].split("  ")),
                                 unsafe_allow_html=True)
-            fig, msg = chartview.figure(sym, "Daily", rng)
-            if fig is None:
-                st.caption(msg)
-            else:
-                st.plotly_chart(fig, use_container_width=True, config={"displaylogo": False})
-                chartview.legend_note()
-            chartview.news_list(sym, 4)
 
-        detail(sym, rng)
+        detail(sym)
+        chartview.chart_block(sym, "stk", height=600, tf_default="1D")

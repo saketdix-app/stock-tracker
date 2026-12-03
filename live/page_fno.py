@@ -36,15 +36,11 @@ def render(refresh: int):
         else:
             signals = [r["symbol"] for r in engine.rows if r["signal"]]
             default = signals[0] if signals else ("RELIANCE" if "RELIANCE" in names else names[0])
-            c1, c2, c3 = st.columns([3, 2, 3])
-            sym = c1.selectbox("Stock", names, index=names.index(st.session_state.get("chart_sym", default))
+            sym = st.selectbox("Stock", names, index=names.index(st.session_state.get("chart_sym", default))
                                if st.session_state.get("chart_sym", default) in names else 0, key="chart_sym")
-            ctf = c2.segmented_control("Timeframe", ["15m", "Daily"], default="15m", key="chart_tf") or "15m"
-            span = c3.segmented_control("Range", list(chartview.ranges(ctf)), default="2D" if ctf == "15m" else "6M",
-                                        key=f"chart_span_{ctf}") or ("2D" if ctf == "15m" else "6M")
 
             @st.fragment(run_every=refresh)
-            def chart_panel(sym, span, ctf):
+            def chart_panel(sym):
                 row = next((r for r in engine.rows if r["symbol"] == sym), None)
                 if row:
                     cols = st.columns(4)
@@ -78,15 +74,9 @@ def render(refresh: int):
                                       + (f" ({row['sma20d']:,.1f})" if row.get("sma20d") else ""), row.get(f"sma_ok_{side}")))
                     st.markdown("".join(f'<span class="cond {"ok" if ok else "no"}">{"✓" if ok else "✗"} {t}</span>'
                                         for t, ok in conds), unsafe_allow_html=True)
-                fig, msg = chartview.figure(sym, ctf, span)
-                if fig is None:
-                    st.info(msg)
-                    return
-                st.plotly_chart(fig, use_container_width=True, config={"displaylogo": False})
-                chartview.legend_note()
-                chartview.news_list(sym, 4)
 
-            chart_panel(sym, span, ctf)
+            chart_panel(sym)
+            chartview.chart_block(sym, "fno", height=620, tf_default="15m")
 
 
     # ---------------------------------------------------------------- signals

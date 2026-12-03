@@ -1,4 +1,4 @@
-"""Saket Market: F&O and stock dashboard (live broker feed + NSE). Run: streamlit run live/app.py"""
+"""Stock Market (created by Saket): F&O and stock dashboard (live broker feed + NSE). Run: streamlit run live/app.py"""
 import os
 import sys
 
@@ -9,10 +9,10 @@ import streamlit as st
 from live.config import CFG  # noqa: E402  (loads .env; makes no Streamlit calls)
 
 ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
-st.set_page_config(page_title="Saket Market", page_icon=os.path.join(ASSETS, "icon.svg"), layout="wide")
+st.set_page_config(page_title="Stock Market", page_icon=os.path.join(ASSETS, "icon.svg"), layout="wide")
 st.logo(os.path.join(ASSETS, "logo.svg"), icon_image=os.path.join(ASSETS, "icon.svg"), size="large")
 
-from live import page_fno, page_indices, page_news, page_scanner, page_stocks  # noqa: E402
+from live import page_chart, page_fno, page_indices, page_news, page_scanner, page_stocks  # noqa: E402
 from live import chartview, sidebar  # noqa: E402
 from live.ui import PAGES, inject_css  # noqa: E402
 
@@ -43,15 +43,20 @@ def news():
     page_news.render(refresh())
 
 
+def chart():
+    page_chart.render(refresh())
+
+
 PAGES["fno"] = st.Page(fno, title="F&O Live", icon="⚡", url_path="fno", default=True)
 PAGES["stocks"] = st.Page(stocks, title="Stock Momentum", icon="🚀", url_path="stocks")
 PAGES["indices"] = st.Page(indices, title="Index Movers", icon="🧭", url_path="indices")
 PAGES["scanner"] = st.Page(scanner, title="RSI & MACD Scanner", icon="📈", url_path="scanner")
 PAGES["news"] = st.Page(news, title="News", icon="📰", url_path="news")
+PAGES["chart"] = st.Page(chart, title="Chart", icon="📈", url_path="chart")
 
 nav = st.navigation({"Futures & Options": [PAGES["fno"]],
                      "Stocks": [PAGES["stocks"], PAGES["scanner"], PAGES["indices"]],
-                     "Market": [PAGES["news"]]}, position="sidebar")
+                     "Market": [PAGES["chart"], PAGES["news"]]}, position="sidebar")
 sidebar.render(refresh())
 
 # Clicking a stock anywhere opens its chart: tables set _chart_sym, HTML links use ?chart=SYMBOL

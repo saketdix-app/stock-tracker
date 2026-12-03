@@ -59,35 +59,73 @@ def news_list(sym: str, n: int = 5):
                     f"<br><a href='{r['link']}' target='_blank'>{r['title']}</a></div>", unsafe_allow_html=True)
 
 
+def details_strip(sym: str):
+    """Price details above the chart: LTP, day range, previous close, VWAP, volume, 52-week range, F&O futures data."""
+    q = engine.cash.quotes.get(sym) or {}
+    f = engine.cash.feat.get(sym) or {}
+    row = next((r for r in engine.rows if r["symbol"] == sym), None) if sym in engine.stocks else None
+    ltp = (row or {}).get("ltp") or q.get("ltp")
+    prev = (row or {}).get("prev_close") or q.get("close")
+    chg = (ltp / prev - 1) * 100 if ltp and prev else None
+    c = GREEN if (chg or 0) > 0 else RED if (chg or 0) < 0 else MUTED
+
+    def n(v, d=2):
+        return "—" if v is None or (isinstance(v, float) and pd.isna(v)) or v == 0 else f"{v:,.{d}f}"
+
+    def vol(v):
+        return "—" if not v else f"{v / 1e7:.2f} Cr" if v >= 1e7 else f"{v / 1e5:.2f} L" if v >= 1e5 else f"{v:,.0f}"
+
+    items = [("Open", n(q.get("open"))), ("High", n(q.get("high"))), ("Low", n(q.get("low"))),
+             ("Prev close", n(prev)), ("VWAP", n(q.get("vwap"))), ("Volume", vol(q.get("volume"))),
+             ("52W high", n(f.get("hi52"))), ("52W low", n(f.get("lo52")))]
+    if row:
+        items += [("Fut LTP", n(row.get("fut_ltp"))), ("Fut OI", vol(row.get("oi"))),
+                  ("OI chg", f"{row['oi_chg_pct']:+.2f}%" if row.get("oi_chg_pct") is not None else "—"),
+                  ("Lot", f"{row.get('lot') or '—'}")]
+    head = (f"<span style='font-size:1.5rem;font-weight:700'>{sym}</span> "
+            + (f"<span style='font-size:1.25rem;font-weight:700;color:{c};margin-left:8px'>₹{ltp:,.2f}</span>"
+               f"<span style='color:{c};margin-left:8px;font-weight:600'>{ltp - prev:+,.2f} ({chg:+.2f}%)</span>"
+               if ltp and prev else "")
+            + (" <span class='chip wait' style='margin-left:8px'>F&amp;O</span>" if row else ""))
+    grid = "".join(f"<div><div style='font-size:.72rem;opacity:.65'>{k}</div><div style='font-weight:600'>{v}</div></div>"
+                   for k, v in items)
+    st.markdown(f"<div style='margin:2px 0 8px'>{head}</div>"
+                f"<div style='display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px 14px;"
+                f"padding:10px 12px;border:1px solid rgba(148,163,184,.2);border-radius:12px;margin-bottom:8px'>{grid}</div>",
+                unsafe_allow_html=True)
+
+
+def chart_block(sym: str, key: str, height: int = 600, tf_default: str = None, details: bool = True,
+                news: bool = True):
+    """Interactive TradingView-style chart with a timeframe bar. Not auto-refreshed (keeps zoom and drawings);
+    press Refresh for the latest candles."""
+    from live import ohlc, tvchart
+    if details:
+        details_strip(sym)
+    tfs = list(ohlc.TIMEFRAMES)
+    dflt = tf_default or ("15m" if sym in engine.stocks else "1D")
+    a, b = st.columns([6, 1])
+    tf = a.segmented_control("Timeframe", tfs, default=dflt, key=f"{key}_tf", label_visibility="collapsed") or dflt
+    if b.button("↻ Refresh", key=f"{key}_refresh", help="Load the latest candles", use_container_width=True):
+        ohlc._cache.pop((sym, tf), None)
+    with st.spinner("Loading candles…"):
+        df = ohlc.candles(engine, sym, tf)
+    if df.empty:
+        st.info(f"No {tf} candles for {sym} right now. Try another timeframe.")
+    else:
+        tvchart.render(df, sym, tf, height)
+        st.caption("Scroll to zoom, drag to move. Use ƒx Indicators for SMA, EMA, Bollinger, VWAP, Supertrend, RSI "
+                   "and MACD. Draw with ╱ Trend and ― H-line. Markers: M0 = MACD line crosses 0, R60 = RSI crosses "
+                   "above 60, S0 = signal line crosses 0.")
+    if news:
+        news_list(sym, 4)
+
+
 def _close_dialog():
     st.session_state.pop("_dlg_sym", None)
 
 
 @st.dialog("📈 Chart", width="large", on_dismiss=_close_dialog)
 def chart_dialog(sym: str):
-    fno = sym in engine.stocks
-    row = next((r for r in engine.rows if r["symbol"] == sym), None) if fno else None
-    q = engine.cash.quotes.get(sym) or {}
-    ltp = (row or {}).get("ltp") or q.get("ltp")
-    chg = (row or {}).get("chg_pct")
-    if chg is None and q.get("ltp") and q.get("close"):
-        chg = (q["ltp"] / q["close"] - 1) * 100
-    c = GREEN if (chg or 0) > 0 else RED if (chg or 0) < 0 else MUTED
-    st.markdown(f"### {sym} " + (f"<span style='font-size:1rem;color:{c}'>₹{ltp:,.2f} · {chg:+.2f}%</span>"
-                                 if ltp and chg is not None else ""), unsafe_allow_html=True)
-    tfs = ["15m", "Daily"] if fno else ["Daily"]
-    a, b = st.columns([2, 3])
-    tf = a.segmented_control("Timeframe", tfs, default=tfs[0], key="dlg_tf") or tfs[0]
-    if tf not in tfs:
-        tf = tfs[0]
-    dflt = "2D" if tf == "15m" else "6M"
-    rng = b.segmented_control("Range", list(ranges(tf)), default=dflt, key=f"dlg_rng_{tf}") or dflt
-    fig, msg = figure(sym, tf, rng)
-    if fig is None:
-        st.info(msg)
-    else:
-        st.plotly_chart(fig, use_container_width=True, config={"displaylogo": False})
-        legend_note()
-    if not fno:
-        st.caption("15-minute candles are kept for F&O stocks only.")
-    news_list(sym, 4)
+    chart_block(sym, "dlg", height=520)
+    st.markdown(f"<a href='chart?sym={sym}' target='_self'>Open full-page chart ↗</a>", unsafe_allow_html=True)

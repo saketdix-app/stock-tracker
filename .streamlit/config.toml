@@ -1,4 +1,4 @@
-# Saket Market colour themes. Light and dark both defined: the app follows the system setting,
+# Stock Market colour themes. Light and dark both defined: the app follows the system setting,
 # and you can switch in the ⋮ menu → Settings → Theme.
 [theme]
 baseRadius = "0.6rem"

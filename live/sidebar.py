@@ -143,4 +143,4 @@ def render(refresh: int):
                 engine.settings["rsi_level"] = st.slider("RSI level", 50, 80, int(engine.settings.get("rsi_level", 60)))
             engine.settings["use_sma"] = st.toggle("Require LTP above SMA 20D (below for SELL) · signals and Ready picks",
                                                    bool(engine.settings.get("use_sma", True)))
-        st.caption("Saket Market · signals only, no orders")
+        st.caption("Stock Market · Created by Saket ❤️ · signals only, no orders")
