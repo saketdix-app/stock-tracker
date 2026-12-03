@@ -172,14 +172,16 @@ def open_chart(sym: str):
 
 
 def click_df(data, key: str, sym_col: str = "Symbol", **kw):
-    """st.dataframe where clicking a row opens that stock's chart."""
+    """st.dataframe where clicking any cell of a row opens that stock's chart."""
     n = st.session_state.get("_chart_n", 0)
-    ev = st.dataframe(data, key=f"{key}_{n}", on_select="rerun", selection_mode="single-row", **kw)
-    rows = ev.selection.rows if ev is not None else []
-    if rows:
+    ev = st.dataframe(data, key=f"{key}_{n}", on_select="rerun", selection_mode="single-cell", **kw)
+    sel = ev.selection if ev is not None else None
+    cells = (sel.get("cells") if isinstance(sel, dict) else getattr(sel, "cells", None)) or []
+    if cells:  # clicking any cell in a row opens that row's stock
         df = data.data if isinstance(data, Styler) else data
-        if sym_col in df.columns:
-            open_chart(str(df.iloc[rows[0]][sym_col]))
+        row = cells[0][0] if isinstance(cells[0], (list, tuple)) else cells[0].get("row")
+        if sym_col in df.columns and row is not None and 0 <= int(row) < len(df):
+            open_chart(str(df.iloc[int(row)][sym_col]))
     return ev
 
 

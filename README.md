@@ -51,7 +51,7 @@ Docker commands:
 ## Pages (left sidebar)
 
 **Everywhere:**
-- **Open a chart by clicking a stock.** Click a row in any table, a stock in Market Watch, or a stock in the
+- **Open a chart by clicking a stock.** Click any cell of a row in any table, a stock in Market Watch, or a stock in the
   sidebar's buying-zone list. A pop-up shows its chart (15m or Daily), indicators and news.
 - **Light and dark themes.** The app follows your system setting. Switch in the ⋮ menu (top right) →
   Settings → Theme. Colours are in `.streamlit/config.toml`.
