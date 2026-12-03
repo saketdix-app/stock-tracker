@@ -96,9 +96,23 @@ The sidebar lists today's buying-zone stocks on every page. Under ⚙️ Setting
 notifications on or off, and add selling-zone (short) alerts. Settings also holds the refresh rate and the F&O
 thresholds. Alerts need the app open in a browser tab; a background tab is fine.
 
-**F&O Signals** keeps the original all-three rule. You can change the thresholds in the sidebar under ⚙️ Settings.
-- **BUY**: day change ≥ +2%, 15m MACD crosses **above** its signal line, futures OI up ≥ 5% vs previous day
-- **SELL**: day change ≤ −2%, 15m MACD crosses **below** its signal line, futures OI up ≥ 5% (short build-up)
+**F&O Signals** fires when all five conditions hold. You can change the thresholds, or switch the RSI and SMA
+conditions off, in the sidebar under ⚙️ Settings.
+- **BUY**:
+  - day change ≥ +2%;
+  - 15m MACD crosses **above** its signal line;
+  - futures OI up ≥ 5% vs previous day;
+  - 15m RSI(14) ≥ 60;
+  - LTP above the daily SMA 20.
+- **SELL**:
+  - day change ≤ −2%;
+  - 15m MACD crosses **below** its signal line;
+  - futures OI up ≥ 5% (short build-up);
+  - 15m RSI(14) ≤ 40;
+  - LTP below the daily SMA 20.
+
+RSI uses completed 15m candles. SMA 20D uses the last 19 daily closes plus today's LTP, the same line as on the charts.
+"Close to triggering" lists stocks that meet all but one condition.
 
 OI adds the near-month and next-month futures together, so rollover doesn't distort it. Previous-day OI comes from the NSE F&O bhavcopy.
 Each signal is logged once to `data/signals_<date>.csv`. A stock whose price moves more than 20% in a day is left out as a likely split or bonus.

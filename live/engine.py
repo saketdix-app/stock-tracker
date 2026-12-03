@@ -3,8 +3,11 @@ Live engine: keeps every F&O stock's price, futures OI and 15-minute candles up 
 and evaluates the signal rules every few seconds.
 
 BUY  = day change >= +price_pct  AND  MACD crossed ABOVE signal (15m)  AND  futures OI change >= +oi_pct
+       AND  RSI(14, 15m) >= rsi_level (60)  AND  LTP above the daily SMA 20
 SELL = day change <= -price_pct  AND  MACD crossed BELOW signal (15m)  AND  futures OI change >= +oi_pct
+       AND  RSI(14, 15m) <= 100 - rsi_level (40)  AND  LTP below the daily SMA 20
 (Rising OI with falling price is a short build-up, so both sides need OI to rise.)
+The RSI and SMA 20 conditions can each be switched off in the sidebar settings.
 """
 import csv
 import json
@@ -20,6 +23,7 @@ from typing import Dict, List, Optional, Tuple
 import pandas as pd
 
 from .config import CFG
+from .charts import rsi
 from .indicators import last_cross, macd
 from .cash import CashMarket
 from .universe import Underlying, load_eq_tokens, load_universe
@@ -103,7 +107,8 @@ class StockState:
         key = (n, within, self.bars[n - 1][4] if n else None)
         if self._macd_cache[0] == key:
             return self._macd_cache[1]
-        res = {"cross": None, "cross_time": None, "cross_ago": None, "macd": None, "signal": None, "trend": None}
+        res = {"cross": None, "cross_time": None, "cross_ago": None, "macd": None, "signal": None, "trend": None,
+               "rsi": None}
         if n >= 35:
             closes = pd.Series([b[4] for b in self.bars[:n]], index=[b[0] for b in self.bars[:n]])
             m = macd(closes)
@@ -111,6 +116,8 @@ class StockState:
             res.update(cross=side, cross_time=t, cross_ago=ago, macd=float(m["macd"].iloc[-1]),
                        signal=float(m["signal"].iloc[-1]),
                        trend="BULL" if m["hist"].iloc[-1] > 0 else "BEAR")
+            r = rsi(closes).iloc[-1]
+            res["rsi"] = None if pd.isna(r) else float(r)
         self._macd_cache = (key, res)
         return res
 
@@ -149,7 +156,9 @@ class Engine:
         self.rows: List[dict] = []
         self.events: List[dict] = []
         self._event_keys = set()
-        self.settings = {"price_pct": CFG.price_pct, "oi_pct": CFG.oi_pct, "cross_within": CFG.cross_within}
+        self.settings = {"price_pct": CFG.price_pct, "oi_pct": CFG.oi_pct, "cross_within": CFG.cross_within,
+                         "use_rsi": True, "rsi_level": 60.0, "use_sma": True}
+        self._sma_base: Dict[str, tuple] = {}  # symbol -> (date, last 19 completed daily closes)
         self.lock = threading.RLock()
         self.cash = CashMarket(self)
         from .scan import Scanner
@@ -457,10 +466,29 @@ class Engine:
                 self._err(f"Eval: {e}")
             time.sleep(3)
 
+    def sma20d(self, sym: str, ltp: Optional[float]) -> Optional[float]:
+        """Daily SMA 20 with today's LTP as the 20th close (same as the charts)."""
+        today = now_ist().date()
+        hit = self._sma_base.get(sym)
+        if not hit or hit[0] != today:
+            df = self.cash.daily.get(sym)
+            base = None
+            if df is not None and len(df):
+                c = df.rename(columns=str.lower)["close"]
+                c = c[[pd.Timestamp(x).date() < today for x in c.index]].dropna()
+                base = list(c.iloc[-19:]) if len(c) >= 19 else None
+            hit = self._sma_base[sym] = (today, base)
+        if not hit[1] or not ltp:
+            return None
+        return (sum(hit[1]) + ltp) / 20
+
     def compute_rows(self) -> List[dict]:
         st = dict(self.settings)
         now = now_ist()
         rows = []
+        lvl = float(st.get("rsi_level", 60))
+        use_rsi, use_sma = bool(st.get("use_rsi", True)), bool(st.get("use_sma", True))
+        need = 3 + use_rsi + use_sma
         with self.lock:
             for s in self.stocks.values():
                 chg = ((s.ltp - s.prev_close) / s.prev_close * 100) if s.ltp and s.prev_close else None
@@ -473,7 +501,12 @@ class Engine:
                 p_dn = chg is not None and chg <= -st["price_pct"]
                 oi_up = oi_chg is not None and oi_chg >= st["oi_pct"]
                 bull, bear = m.get("cross") == "BULL", m.get("cross") == "BEAR"
-                buy_score, sell_score = p_up + bull + oi_up, p_dn + bear + oi_up
+                r = m.get("rsi")
+                rsi_buy, rsi_sell = r is not None and r >= lvl, r is not None and r <= 100 - lvl
+                sma = self.sma20d(s.name, s.ltp)
+                sma_buy, sma_sell = sma is not None and s.ltp > sma, sma is not None and s.ltp < sma
+                buy_score = p_up + bull + oi_up + (use_rsi and rsi_buy) + (use_sma and sma_buy)
+                sell_score = p_dn + bear + oi_up + (use_rsi and rsi_sell) + (use_sma and sma_sell)
                 if corp:
                     buy_score = sell_score = 0
                 rows.append({
@@ -484,8 +517,10 @@ class Engine:
                     "fut_symbol": s.u.futures[0].symbol if s.u.futures else "",
                     "price_ok_buy": p_up, "price_ok_sell": p_dn, "oi_ok": oi_up,
                     "macd_ok_buy": bull, "macd_ok_sell": bear,
-                    "buy_score": int(buy_score), "sell_score": int(sell_score),
-                    "signal": "BUY" if buy_score == 3 else "SELL" if sell_score == 3 else "",
+                    "rsi": r, "rsi_ok_buy": rsi_buy, "rsi_ok_sell": rsi_sell,
+                    "sma20d": sma, "sma_ok_buy": sma_buy, "sma_ok_sell": sma_sell,
+                    "buy_score": int(buy_score), "sell_score": int(sell_score), "need": need,
+                    "signal": "BUY" if buy_score == need else "SELL" if sell_score == need else "",
                     "updated": s.last_update,
                     "note": "corporate action? (split/bonus)" if corp else "",
                 })

@@ -128,4 +128,10 @@ def render(refresh: int):
                                                         float(engine.settings["oi_pct"]), 0.5)
             engine.settings["cross_within"] = st.slider("MACD cross within last N candles", 1, 8,
                                                         int(engine.settings["cross_within"]))
+            engine.settings["use_rsi"] = st.toggle("Require 15m RSI ≥ level (≤ 100 − level for SELL)",
+                                                   bool(engine.settings.get("use_rsi", True)))
+            if engine.settings["use_rsi"]:
+                engine.settings["rsi_level"] = st.slider("RSI level", 50, 80, int(engine.settings.get("rsi_level", 60)))
+            engine.settings["use_sma"] = st.toggle("Require LTP above SMA 20D (below for SELL)",
+                                                   bool(engine.settings.get("use_sma", True)))
         st.caption(f"Data: {engine.source_label} · signals only, no orders")

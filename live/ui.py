@@ -112,6 +112,8 @@ COLCFG = {
     "Fut OI": st.column_config.NumberColumn(format="%d"),
     "Volume": st.column_config.NumberColumn(format="%d"),
     "Lot": st.column_config.NumberColumn(format="%d"),
+    "RSI 15m": st.column_config.NumberColumn(format="%.1f"),
+    "SMA 20D": st.column_config.NumberColumn(format="%.2f"),
 }
 
 

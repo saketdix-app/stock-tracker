@@ -57,6 +57,14 @@ def render(refresh: int):
                     conds = [(f"Price {'≤ -' if side == 'sell' else '≥ +'}{p:g}%", row[f"price_ok_{side}"]),
                              (f"MACD {'bear' if side == 'sell' else 'bull'} cross", row[f"macd_ok_{side}"]),
                              (f"OI ≥ +{o:g}%", row["oi_ok"])]
+                    lv = float(engine.settings.get("rsi_level", 60))
+                    rv = f" ({row['rsi']:.0f})" if row.get("rsi") is not None else ""
+                    if engine.settings.get("use_rsi", True):
+                        conds.append((f"RSI {'≤' if side == 'sell' else '≥'} {100 - lv if side == 'sell' else lv:g}{rv}",
+                                      row.get(f"rsi_ok_{side}")))
+                    if engine.settings.get("use_sma", True):
+                        conds.append((f"{'Below' if side == 'sell' else 'Above'} SMA 20D"
+                                      + (f" ({row['sma20d']:,.1f})" if row.get("sma20d") else ""), row.get(f"sma_ok_{side}")))
                     st.markdown("".join(f'<span class="cond {"ok" if ok else "no"}">{"✓" if ok else "✗"} {t}</span>'
                                         for t, ok in conds), unsafe_allow_html=True)
                 fig, msg = chartview.figure(sym, ctf, span)
@@ -72,36 +80,44 @@ def render(refresh: int):
 
     # ---------------------------------------------------------------- signals
     with tab_sig:
-        st.caption(f"**BUY**: day move ≥ +{engine.settings['price_pct']:g}%, 15m MACD crosses above its signal line, "
-                   f"futures OI up ≥ {engine.settings['oi_pct']:g}%.  **SELL**: day move ≤ −{engine.settings['price_pct']:g}%, "
-                   f"MACD crosses below, OI up ≥ {engine.settings['oi_pct']:g}% (short build-up). OI = near + next month "
-                   "futures vs previous day. Change the thresholds in the sidebar under ⚙️ Settings.")
+        _st = engine.settings
+        _lv = float(_st.get("rsi_level", 60))
+        _rsi_b = f", 15m RSI ≥ {_lv:g}" if _st.get("use_rsi", True) else ""
+        _rsi_s = f", RSI ≤ {100 - _lv:g}" if _st.get("use_rsi", True) else ""
+        _sma_b = ", LTP above SMA 20D" if _st.get("use_sma", True) else ""
+        _sma_s = ", LTP below SMA 20D" if _st.get("use_sma", True) else ""
+        st.caption(f"**BUY**: day move ≥ +{_st['price_pct']:g}%, 15m MACD crosses above its signal line, "
+                   f"futures OI up ≥ {_st['oi_pct']:g}%{_rsi_b}{_sma_b}.  **SELL**: day move ≤ −{_st['price_pct']:g}%, "
+                   f"MACD crosses below, OI up ≥ {_st['oi_pct']:g}% (short build-up){_rsi_s}{_sma_s}. "
+                   "OI = near + next month futures vs previous day. SMA 20D uses today's LTP as the 20th close. "
+                   "Change the thresholds or switch RSI / SMA off in the sidebar under ⚙️ Settings.")
         @st.fragment(run_every=refresh)
         def signals_panel():
             rows = engine.rows
             buys = sorted([r for r in rows if r["signal"] == "BUY"], key=lambda r: -(r["chg_pct"] or 0))
             sells = sorted([r for r in rows if r["signal"] == "SELL"], key=lambda r: r["chg_pct"] or 0)
-            near = [r for r in rows if not r["signal"] and max(r["buy_score"], r["sell_score"]) == 2]
+            need = rows[0]["need"] if rows else 3
+            near = [r for r in rows if not r["signal"] and max(r["buy_score"], r["sell_score"]) == need - 1]
             k = st.columns(4)
             k[0].markdown(card("BUY signals", f'<span style="color:{GREEN}">{len(buys)}</span>'), unsafe_allow_html=True)
             k[1].markdown(card("SELL signals", f'<span style="color:{RED}">{len(sells)}</span>'), unsafe_allow_html=True)
-            k[2].markdown(card("2 of 3 conditions", f'<span style="color:{AMBER}">{len(near)}</span>'),
+            k[2].markdown(card(f"{need - 1} of {need} conditions", f'<span style="color:{AMBER}">{len(near)}</span>'),
                           unsafe_allow_html=True)
             k[3].markdown(card("Signals today", len(engine.events)), unsafe_allow_html=True)
             st.write("")
             b, s = st.columns(2)
             with b:
                 st.markdown(f"#### 🟢 BUY now")
-                df = table(buys)
+                df = table(buys, extra=[("rsi", "RSI 15m"), ("sma20d", "SMA 20D")])
                 if df.empty:
-                    st.caption("No stock meets all three BUY conditions right now.")
+                    st.caption("No stock meets all BUY conditions right now.")
                 else:
                     st.dataframe(styled(df), hide_index=True, use_container_width=True, column_config=COLCFG)
             with s:
                 st.markdown(f"#### 🔴 SELL now")
-                df = table(sells)
+                df = table(sells, extra=[("rsi", "RSI 15m"), ("sma20d", "SMA 20D")])
                 if df.empty:
-                    st.caption("No stock meets all three SELL conditions right now.")
+                    st.caption("No stock meets all SELL conditions right now.")
                 else:
                     st.dataframe(styled(df), hide_index=True, use_container_width=True, column_config=COLCFG)
 
@@ -117,15 +133,18 @@ def render(refresh: int):
             else:
                 st.caption("No signals fired yet today. Each one is logged here once, and saved to data/signals_<date>.csv.")
 
-            st.markdown("#### 👀 Close to triggering (2 of 3)")
+            st.markdown(f"#### 👀 Close to triggering ({need - 1} of {need})")
             if near:
                 def mark(r, side):
                     return pd.Series({"Side": side.upper(), "Price": "✅" if r[f"price_ok_{side}"] else "❌",
-                                      "MACD": "✅" if r[f"macd_ok_{side}"] else "❌", "OI": "✅" if r["oi_ok"] else "❌"})
+                                      "MACD": "✅" if r[f"macd_ok_{side}"] else "❌", "OI": "✅" if r["oi_ok"] else "❌",
+                                      **({"RSI": "✅" if r.get(f"rsi_ok_{side}") else "❌"} if engine.settings.get("use_rsi", True) else {}),
+                                      **({"SMA 20D": "✅" if r.get(f"sma_ok_{side}") else "❌"} if engine.settings.get("use_sma", True) else {})})
                 out = []
                 for r in near:
                     side = "buy" if r["buy_score"] >= r["sell_score"] else "sell"
-                    d = {"Symbol": r["symbol"], "LTP": r["ltp"], "Chg %": r["chg_pct"], "OI Chg %": r["oi_chg_pct"]}
+                    d = {"Symbol": r["symbol"], "LTP": r["ltp"], "Chg %": r["chg_pct"], "OI Chg %": r["oi_chg_pct"],
+                         "RSI 15m": round(r["rsi"], 1) if r.get("rsi") is not None else None}
                     d.update(mark(r, side).to_dict())
                     out.append(d)
                 ndf = pd.DataFrame(out).sort_values("Chg %", key=lambda x: -x.abs())
