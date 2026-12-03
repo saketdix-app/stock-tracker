@@ -1,4 +1,4 @@
-"""Market dashboard (Angel One SmartAPI or Zerodha Kite + NSE). Run: streamlit run live/app.py"""
+"""Saket Market: F&O and stock dashboard (live broker feed + NSE). Run: streamlit run live/app.py"""
 import os
 import sys
 
@@ -8,11 +8,12 @@ import streamlit as st
 
 from live.config import CFG  # noqa: E402  (loads .env; makes no Streamlit calls)
 
-_SRC = {"angel": "Angel One", "kite": "Zerodha", "demo": "Demo"}.get(CFG.data_source, CFG.data_source)
-st.set_page_config(page_title=f"F&O Live · {_SRC}", page_icon="📈", layout="wide")
+ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
+st.set_page_config(page_title="Saket Market", page_icon=os.path.join(ASSETS, "icon.svg"), layout="wide")
+st.logo(os.path.join(ASSETS, "logo.svg"), icon_image=os.path.join(ASSETS, "icon.svg"), size="large")
 
 from live import page_fno, page_indices, page_news, page_scanner, page_stocks  # noqa: E402
-from live import sidebar  # noqa: E402
+from live import chartview, sidebar  # noqa: E402
 from live.ui import PAGES, inject_css  # noqa: E402
 
 inject_css()
@@ -52,4 +53,16 @@ nav = st.navigation({"Futures & Options": [PAGES["fno"]],
                      "Stocks": [PAGES["stocks"], PAGES["scanner"], PAGES["indices"]],
                      "Market": [PAGES["news"]]}, position="sidebar")
 sidebar.render(refresh())
+
+# Clicking a stock anywhere opens its chart: tables set _chart_sym, HTML links use ?chart=SYMBOL
+# The open stock stays in _dlg_sym until the pop-up is closed, so reruns don't close it.
+_qp_sym = st.query_params.get("chart")
+if _qp_sym:
+    del st.query_params["chart"]
+    st.session_state["_dlg_sym"] = _qp_sym.upper()
+_new = st.session_state.pop("_chart_sym", None)
+if _new:
+    st.session_state["_dlg_sym"] = _new.upper()
+if st.session_state.get("_dlg_sym"):
+    chartview.chart_dialog(st.session_state["_dlg_sym"])
 nav.run()

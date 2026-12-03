@@ -1,4 +1,4 @@
-# Stock Tracker: NSE F&O and stock momentum dashboard
+# Saket Market: NSE F&O and stock momentum dashboard
 
 A live dashboard for NSE, running locally on your Mac. It uses live data from **Angel One SmartAPI**, **Zerodha Kite Connect**,
 or **both side by side**, plus NSE.
@@ -48,8 +48,23 @@ Docker commands:
 
 ## Pages (left sidebar)
 
+**Everywhere:**
+- **Open a chart by clicking a stock.** Click a row in any table, a stock in Market Watch, or a stock in the
+  sidebar's buying-zone list. A pop-up shows its chart (15m or Daily), indicators and news.
+- **Light and dark themes.** The app follows your system setting. Switch in the ⋮ menu (top right) →
+  Settings → Theme. Colours are in `.streamlit/config.toml`.
+- **Links keep your place.** The F&O view is in the URL (for example `/?tab=watch`), so links and reloads come back to it.
+
+
 ### Futures & Options → F&O Live
 Tabs: **Trade Picks**, **Charts**, **F&O Signals**, **Market Watch** and **Status**.
+
+**Market Watch** has three parts:
+- sector tiles coloured by the average day change of their F&O stocks; click a tile to list its stocks;
+- **Movers** (price gainers and losers, OI gainers and losers);
+- **Buildups** (long build-up, short build-up, short covering, long unwinding), each with expiry, LTP, change and OI change.
+
+The full searchable table is underneath.
 
 **Charts** shows any F&O stock on a 15m or Daily timeframe (see [Charts](#charts) below).
 

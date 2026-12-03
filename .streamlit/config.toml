@@ -1,0 +1,32 @@
+# Saket Market colour themes. Light and dark both defined: the app follows the system setting,
+# and you can switch in the ⋮ menu → Settings → Theme.
+[theme]
+baseRadius = "0.6rem"
+
+[theme.light]
+primaryColor = "#4f46e5"
+backgroundColor = "#f5f7fb"
+secondaryBackgroundColor = "#ffffff"
+textColor = "#0f172a"
+linkColor = "#4f46e5"
+greenColor = "#16a34a"
+redColor = "#dc2626"
+borderColor = "#e2e8f0"
+
+[theme.light.sidebar]
+backgroundColor = "#eef1f8"
+secondaryBackgroundColor = "#ffffff"
+
+[theme.dark]
+primaryColor = "#818cf8"
+backgroundColor = "#0b1120"
+secondaryBackgroundColor = "#141b2e"
+textColor = "#e2e8f0"
+linkColor = "#a5b4fc"
+greenColor = "#22c55e"
+redColor = "#ef4444"
+borderColor = "#1f2a44"
+
+[theme.dark.sidebar]
+backgroundColor = "#0f1629"
+secondaryBackgroundColor = "#18213a"

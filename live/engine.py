@@ -276,7 +276,7 @@ class Engine:
             self._err(f"Yahoo seed: {e}")
         self.status = "live"
         # Broker history APIs are rate limited (Angel: ~1 request / 3s), so upgrade candles in the background
-        self.progress = {"step": f"Replacing candles with {a.label} data", "done": 0, "total": len(names)}
+        self.progress = {"step": "Loading live 15m candles", "done": 0, "total": len(names)}
         todo = list(names)
         for attempt in range(3):  # stocks Angel rate-limits are retried in a later pass
             failed = []
@@ -530,6 +530,7 @@ class Engine:
                     "trend": m.get("trend"), "cross": m.get("cross"), "cross_time": m.get("cross_time"),
                     "cross_ago": m.get("cross_ago"), "lot": s.u.lot,
                     "fut_symbol": s.u.futures[0].symbol if s.u.futures else "",
+                    "expiry": s.u.futures[0].expiry if s.u.futures else "",
                     "price_ok_buy": p_up, "price_ok_sell": p_dn, "oi_ok": oi_up,
                     "macd_ok_buy": bull, "macd_ok_sell": bear,
                     "rsi": r, "rsi_ok_buy": rsi_buy, "rsi_ok_sell": rsi_sell,

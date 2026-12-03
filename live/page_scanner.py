@@ -4,7 +4,7 @@ import streamlit as st
 
 from live import chartview
 from live.scan import __doc__ as SCAN_DOC
-from live.ui import AMBER, GREEN, MUTED, RED, card, engine, header
+from live.ui import AMBER, GREEN, MUTED, RED, card, click_df, engine, header
 
 SETUP_COLOR = {"Both": GREEN, "RSI 60": "#a78bfa", "MACD 0": AMBER, "": MUTED}
 
@@ -71,7 +71,7 @@ def render(refresh: int):
         sty = fn(lambda v: f"color:{SETUP_COLOR.get(v if v != '—' else '', MUTED)};font-weight:700", subset=["Setup"])
         sty = fn(lambda v: f"color:{GREEN if v > 0 else RED if v < 0 else MUTED};font-weight:600"
                  if isinstance(v, float) and not pd.isna(v) else "", subset=["Chg %"])
-        st.dataframe(sty, hide_index=True, use_container_width=True, height=min(38 + 35 * len(t), 520), column_config={
+        click_df(sty, "sc_table", hide_index=True, use_container_width=True, height=min(38 + 35 * len(t), 520), column_config={
             "LTP": st.column_config.NumberColumn(format="%.2f"),
             "Chg %": st.column_config.NumberColumn(format="%+.2f%%"),
             "RSI": st.column_config.ProgressColumn(format="%.0f", min_value=0, max_value=100),

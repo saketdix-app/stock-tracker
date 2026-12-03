@@ -3,7 +3,7 @@ import pandas as pd
 import streamlit as st
 
 from live import chartview
-from live.ui import AMBER, GREEN, MUTED, RED, card, color, engine, fmt, header
+from live.ui import AMBER, GREEN, MUTED, RED, card, click_df, color, engine, fmt, header
 
 VIEW_COLOR = {"Strong bullish": GREEN, "Bullish": "#86efac", "Neutral": MUTED,
               "Bearish": "#fca5a5", "Strong bearish": RED, "Check": AMBER}
@@ -74,9 +74,9 @@ def style(df: pd.DataFrame):
     return sty
 
 
-def show(df, height=None):
-    st.dataframe(style(df), hide_index=True, use_container_width=True, column_config=COLCFG,
-                 **({"height": height} if height else {}))
+def show(df, key, height=None):
+    click_df(style(df), key, hide_index=True, use_container_width=True, column_config=COLCFG,
+             **({"height": height} if height else {}))
 
 
 def render(refresh: int):
@@ -123,10 +123,10 @@ def render(refresh: int):
         b, s = st.columns(2)
         with b:
             st.markdown("#### 🟢 Strongest momentum")
-            show(frame([r for r in top if r["score"] > 0][:10])[["Symbol", "LTP", "Chg %", "Score", "View", "RVOL", "Signals"]])
+            show(frame([r for r in top if r["score"] > 0][:10])[["Symbol", "LTP", "Chg %", "Score", "View", "RVOL", "Signals"]], "stk_top")
         with s:
             st.markdown("#### 🔴 Weakest momentum")
-            show(frame([r for r in top[::-1] if r["score"] < 0][:10])[["Symbol", "LTP", "Chg %", "Score", "View", "RVOL", "Signals"]])
+            show(frame([r for r in top[::-1] if r["score"] < 0][:10])[["Symbol", "LTP", "Chg %", "Score", "View", "RVOL", "Signals"]], "stk_bottom")
 
         sel = rows
         if flt in ("Strong bullish", "Bullish", "Bearish", "Strong bearish"):
@@ -141,7 +141,7 @@ def render(refresh: int):
             sel = [r for r in sel if q.upper() in r["symbol"]]
         sel = sorted(sel, key=lambda r: -(r["score"] if r["score"] is not None else -999))
         st.markdown(f"#### 📋 {idx}: {flt.lower()} ({len(sel)} stocks)")
-        show(frame(sel), height=min(38 + 35 * max(len(sel), 1), 640))
+        show(frame(sel), "stk_all", height=min(38 + 35 * max(len(sel), 1), 640))
 
     panel(idx, flt, q)
 

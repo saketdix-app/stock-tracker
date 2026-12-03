@@ -99,7 +99,7 @@ def chart(df: pd.DataFrame, name: str, daily: bool, sma_steps: Optional[pd.DataF
     fig.add_trace(go.Bar(x=df.index, y=df.volume, name="Volume", opacity=0.55, showlegend=False,
                          marker_color=[GREEN if c >= o else RED for o, c in zip(df.open, df.close)]), 2, 1)
 
-    fig.add_trace(go.Scatter(x=df.index, y=df["rsi"], name="RSI 14", line=dict(color="#e2e8f0", width=1.3)), 3, 1)
+    fig.add_trace(go.Scatter(x=df.index, y=df["rsi"], name="RSI 14", line=dict(color="#94a3b8", width=1.3)), 3, 1)
     fig.add_hline(y=RSI_LEVEL, line=dict(color=VIOLET, width=1.2), row=3, col=1)
     for lvl in (70, 30):
         fig.add_hline(y=lvl, line=dict(color="rgba(148,163,184,.4)", dash="dot"), row=3, col=1)
@@ -116,7 +116,7 @@ def chart(df: pd.DataFrame, name: str, daily: bool, sma_steps: Optional[pd.DataF
     for tr in fig.data:  # one legend entry per marker type
         if tr.name and tr.name.endswith(" "):
             tr.showlegend = False
-    fig.update_layout(template="plotly_dark", height=height, margin=dict(l=10, r=10, t=10, b=10),
+    fig.update_layout(height=height, margin=dict(l=10, r=10, t=10, b=10),
                       paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", hovermode="x unified",
                       xaxis_rangeslider_visible=False, legend=dict(orientation="h", y=1.04, x=0, font=dict(size=11)))
     breaks = [dict(bounds=["sat", "mon"])]

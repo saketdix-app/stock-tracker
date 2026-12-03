@@ -33,7 +33,7 @@ def bar(df: pd.DataFrame) -> go.Figure:
                            marker_color=[GREEN if v >= 0 else RED for v in d["percentChange"]],
                            text=[f"{v:+.2f}%" for v in d["percentChange"]], textposition="outside",
                            hovertemplate="%{y}: %{x:+.2f}%<extra></extra>"))
-    fig.update_layout(template="plotly_dark", height=max(320, 24 * len(d) + 60), margin=dict(l=10, r=40, t=10, b=10),
+    fig.update_layout(height=max(320, 24 * len(d) + 60), margin=dict(l=10, r=40, t=10, b=10),
                       paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)", xaxis_title="% change today")
     fig.update_xaxes(gridcolor="rgba(148,163,184,.12)", zerolinecolor="rgba(148,163,184,.4)")
     return fig
@@ -92,10 +92,10 @@ def rrg_chart(df: pd.DataFrame, tails: dict) -> go.Figure:
                                  hovertemplate=f"<b>{r['label']}</b><br>RS-Ratio %{{x:.2f}}<br>RS-Momentum %{{y:.2f}}"
                                                "<extra></extra>"))
         fig.add_annotation(x=t["rsr"].iloc[-1], y=t["rsm"].iloc[-1], text=r["label"], showarrow=False, yshift=12,
-                           font=dict(size=10, color="#e2e8f0"))
+                           font=dict(size=10, color="#94a3b8"))
     fig.add_hline(y=100, line_color="rgba(148,163,184,.5)", line_width=1)
     fig.add_vline(x=100, line_color="rgba(148,163,184,.5)", line_width=1)
-    fig.update_layout(template="plotly_dark", height=560, margin=dict(l=10, r=10, t=10, b=10),
+    fig.update_layout(height=560, margin=dict(l=10, r=10, t=10, b=10),
                       paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
                       xaxis=dict(title="RS-Ratio (beating NIFTY 50 →)", range=[100 - dx, 100 + dx],
                                  gridcolor="rgba(148,163,184,.08)", zeroline=False),
@@ -180,7 +180,7 @@ def rotation_section(refresh: int):
             fig = go.Figure(go.Bar(x=[r[k] for _, k, _ in parts], y=[f"{n} (±{w})" for n, _, w in parts],
                                    orientation="h", marker_color=[GREEN if r[k] >= 0 else RED for _, k, _ in parts],
                                    text=[f"{r[k]:+.1f}" for _, k, _ in parts], textposition="outside"))
-            fig.update_layout(template="plotly_dark", height=260, margin=dict(l=10, r=30, t=10, b=10),
+            fig.update_layout(height=260, margin=dict(l=10, r=30, t=10, b=10),
                               paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
                               xaxis=dict(range=[-27, 27], gridcolor="rgba(148,163,184,.12)"),
                               yaxis=dict(autorange="reversed"))

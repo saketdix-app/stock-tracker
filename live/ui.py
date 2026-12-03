@@ -1,6 +1,7 @@
 """Shared UI pieces: theme, engine singleton, formatting helpers, page header."""
 import pandas as pd
 import streamlit as st
+from pandas.io.formats.style import Styler
 
 from live.engine import Engine
 
@@ -19,7 +20,7 @@ def inject_css():
     .chip.live {background:rgba(34,197,94,.15); color:#22c55e; border-color:rgba(34,197,94,.5)}
     .chip.demo {background:rgba(245,158,11,.15); color:#f59e0b; border-color:rgba(245,158,11,.5)}
     .chip.err {background:rgba(239,68,68,.15); color:#ef4444; border-color:rgba(239,68,68,.5)}
-    .chip.wait {background:rgba(148,163,184,.12); color:#cbd5e1}
+    .chip.wait {background:rgba(148,163,184,.12); color:inherit; opacity:.9}
     .card {border:1px solid rgba(148,163,184,.22); border-radius:12px; padding:12px 14px; background:rgba(148,163,184,.05)}
     .card .lbl {font-size:.72rem; color:#94a3b8; text-transform:uppercase; letter-spacing:.04em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
     .card .val {font-size:clamp(1rem, 1.5vw, 1.45rem); font-weight:700; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
@@ -34,7 +35,8 @@ def inject_css():
     st.markdown("""<style>
     .tag {display:inline-block; padding:2px 8px; border-radius:6px; font-size:.75rem; margin:1px 3px 1px 0;
           background:rgba(148,163,184,.12)}
-    .explain {font-size:.88rem; color:#cbd5e1}
+    .explain {font-size:.88rem; opacity:.85}
+    a.stk {color:inherit; text-decoration:none} a.stk:hover {text-decoration:underline}
     </style>""", unsafe_allow_html=True)
 
 
@@ -76,7 +78,7 @@ def card(label, value, sub="", sub_color=MUTED):
 def status_chip():
     s = engine.status
     if s == "live":
-        cls, txt = "live", f"● LIVE · {engine.source_label}"
+        cls, txt = "live", "● LIVE"
     elif s == "demo":
         cls, txt = "demo", "● DEMO DATA"
     elif s == "error":
@@ -159,3 +161,28 @@ def header(title: str, refresh: int):
             st.toast(f"{'🟢' if ev['side'] == 'BUY' else '🔴'} F&O {ev['side']} {ev['symbol']} @ {ev['ltp']}")
         st.session_state["seen_events"] = len(engine.events)
     _header()
+
+
+# ---------------------------------------------------------------- click a stock to open its chart
+def open_chart(sym: str):
+    """Opens the chart pop-up for `sym` (handled in app.py) and clears table selections."""
+    st.session_state["_chart_sym"] = sym
+    st.session_state["_chart_n"] = st.session_state.get("_chart_n", 0) + 1
+    st.rerun()
+
+
+def click_df(data, key: str, sym_col: str = "Symbol", **kw):
+    """st.dataframe where clicking a row opens that stock's chart."""
+    n = st.session_state.get("_chart_n", 0)
+    ev = st.dataframe(data, key=f"{key}_{n}", on_select="rerun", selection_mode="single-row", **kw)
+    rows = ev.selection.rows if ev is not None else []
+    if rows:
+        df = data.data if isinstance(data, Styler) else data
+        if sym_col in df.columns:
+            open_chart(str(df.iloc[rows[0]][sym_col]))
+    return ev
+
+
+def chart_link(sym: str, extra: str = "") -> str:
+    """HTML link that opens the chart pop-up (full page reload with ?chart=SYM)."""
+    return f'<a class="stk" href="?{extra}chart={sym}" target="_self" title="Open {sym} chart">{sym}</a>'

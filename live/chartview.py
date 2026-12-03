@@ -57,3 +57,37 @@ def news_list(sym: str, n: int = 5):
         st.markdown(f"<div style='margin:4px 0;font-size:.88rem'><span style='color:{c};font-weight:700'>"
                     f"{r['label']}</span> · <span style='color:{MUTED}'>{r['time']:%d %b %H:%M} · {r['source']}</span>"
                     f"<br><a href='{r['link']}' target='_blank'>{r['title']}</a></div>", unsafe_allow_html=True)
+
+
+def _close_dialog():
+    st.session_state.pop("_dlg_sym", None)
+
+
+@st.dialog("📈 Chart", width="large", on_dismiss=_close_dialog)
+def chart_dialog(sym: str):
+    fno = sym in engine.stocks
+    row = next((r for r in engine.rows if r["symbol"] == sym), None) if fno else None
+    q = engine.cash.quotes.get(sym) or {}
+    ltp = (row or {}).get("ltp") or q.get("ltp")
+    chg = (row or {}).get("chg_pct")
+    if chg is None and q.get("ltp") and q.get("close"):
+        chg = (q["ltp"] / q["close"] - 1) * 100
+    c = GREEN if (chg or 0) > 0 else RED if (chg or 0) < 0 else MUTED
+    st.markdown(f"### {sym} " + (f"<span style='font-size:1rem;color:{c}'>₹{ltp:,.2f} · {chg:+.2f}%</span>"
+                                 if ltp and chg is not None else ""), unsafe_allow_html=True)
+    tfs = ["15m", "Daily"] if fno else ["Daily"]
+    a, b = st.columns([2, 3])
+    tf = a.segmented_control("Timeframe", tfs, default=tfs[0], key="dlg_tf") or tfs[0]
+    if tf not in tfs:
+        tf = tfs[0]
+    dflt = "2D" if tf == "15m" else "6M"
+    rng = b.segmented_control("Range", list(ranges(tf)), default=dflt, key=f"dlg_rng_{tf}") or dflt
+    fig, msg = figure(sym, tf, rng)
+    if fig is None:
+        st.info(msg)
+    else:
+        st.plotly_chart(fig, use_container_width=True, config={"displaylogo": False})
+        legend_note()
+    if not fno:
+        st.caption("15-minute candles are kept for F&O stocks only.")
+    news_list(sym, 4)

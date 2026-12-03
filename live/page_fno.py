@@ -4,23 +4,32 @@ import streamlit as st
 
 from live import chartview
 from live import tab_picks as tab_picks_mod
+from live import market_watch
 from live.indicators import cross_chip, cross_phrase
 from live.config import CFG
-from live.ui import (AMBER, COLCFG, GREEN, MUTED, RED, card, color, engine, fmt, header, qty, styled, table)
+from live.ui import (AMBER, COLCFG, click_df, GREEN, MUTED, RED, card, color, engine, fmt, header, qty, styled, table)
 
 
 def render(refresh: int):
     header("⚡ F&O Live", refresh)
-    tab_picks, tab_chart, tab_sig, tab_watch, tab_status = st.tabs(
-        ["🎯 Trade Picks", "📊 Charts", "⚡ F&O Signals", "📋 Market Watch", "⚙️ Status"])
-    with tab_picks:
+    views = {"picks": "🎯 Trade Picks", "charts": "📊 Charts", "signals": "⚡ F&O Signals",
+             "watch": "📋 Market Watch", "status": "⚙️ Status"}
+    qp = st.query_params.get("tab")
+    if qp in views and st.session_state.get("_fno_qp") != qp:  # a link like ?tab=watch picks the view
+        st.session_state["fno_view"] = qp
+    st.session_state.setdefault("fno_view", "picks")
+    view = st.segmented_control("View", list(views), format_func=views.get, key="fno_view",
+                                label_visibility="collapsed") or "picks"
+    st.session_state["_fno_qp"] = view
+    st.query_params["tab"] = view  # the URL remembers the view, so reloads and links come back here
+    if view == "picks":
         tab_picks_mod.render(refresh)
 
 
     # ---------------------------------------------------------------- charts
 
 
-    with tab_chart:
+    if view == "charts":
         names = sorted(engine.stocks)
         if not names:
             st.info("Waiting for instruments to load…")
@@ -81,7 +90,7 @@ def render(refresh: int):
 
 
     # ---------------------------------------------------------------- signals
-    with tab_sig:
+    if view == "signals":
         _st = engine.settings
         _lv = float(_st.get("rsi_level", 60))
         _rsi_b = f", 15m RSI ≥ {_lv:g}" if _st.get("use_rsi", True) else ""
@@ -118,14 +127,14 @@ def render(refresh: int):
                 if df.empty:
                     st.caption("No stock meets all BUY conditions right now.")
                 else:
-                    st.dataframe(styled(df), hide_index=True, use_container_width=True, column_config=COLCFG)
+                    click_df(styled(df), "sig_buy", hide_index=True, use_container_width=True, column_config=COLCFG)
             with s:
                 st.markdown(f"#### 🔴 SELL now")
                 df = table(sells, extra=[("rsi", "RSI 15m"), ("sma20d", "SMA 20D")])
                 if df.empty:
                     st.caption("No stock meets all SELL conditions right now.")
                 else:
-                    st.dataframe(styled(df), hide_index=True, use_container_width=True, column_config=COLCFG)
+                    click_df(styled(df), "sig_sell", hide_index=True, use_container_width=True, column_config=COLCFG)
 
             st.markdown("#### 🕒 Signal log (today)")
             if engine.events:
@@ -135,7 +144,7 @@ def render(refresh: int):
                 for c in ("LTP", "Chg %", "OI Chg %", "Lot"):
                     ev[c] = pd.to_numeric(ev[c], errors="coerce")
                 ev["MACD cross"] = ev["MACD cross"].astype(str).str[5:16]
-                st.dataframe(styled(ev), hide_index=True, use_container_width=True, column_config=COLCFG)
+                click_df(styled(ev), "sig_log", hide_index=True, use_container_width=True, column_config=COLCFG)
             else:
                 st.caption("No signals fired yet today. Each one is logged here once, and saved to data/signals_<date>.csv.")
 
@@ -154,7 +163,7 @@ def render(refresh: int):
                     d.update(mark(r, side).to_dict())
                     out.append(d)
                 ndf = pd.DataFrame(out).sort_values("Chg %", key=lambda x: -x.abs())
-                st.dataframe(styled(ndf), hide_index=True, use_container_width=True, column_config=COLCFG)
+                click_df(styled(ndf), "sig_near", hide_index=True, use_container_width=True, column_config=COLCFG)
             else:
                 st.caption("Nothing is two conditions in yet.")
 
@@ -162,34 +171,12 @@ def render(refresh: int):
 
 
     # ---------------------------------------------------------------- market watch
-    with tab_watch:
-        c1, c2 = st.columns([2, 3])
-        q = c1.text_input("Search", placeholder="e.g. BANK, TATA", key="watch_q")
-        only = c2.segmented_control("Show", ["All", "Gainers", "Losers", "OI up"], default="All", key="watch_only") \
-            if hasattr(st, "segmented_control") else c2.radio("Show", ["All", "Gainers", "Losers", "OI up"], horizontal=True)
-
-        @st.fragment(run_every=refresh)
-        def watch_panel(q, only):
-            rows = engine.rows
-            if q:
-                rows = [r for r in rows if q.upper() in r["symbol"]]
-            if only == "Gainers":
-                rows = [r for r in rows if (r["chg_pct"] or 0) > 0]
-            elif only == "Losers":
-                rows = [r for r in rows if (r["chg_pct"] or 0) < 0]
-            elif only == "OI up":
-                rows = [r for r in rows if (r["oi_chg_pct"] or 0) > 0]
-            rows = sorted(rows, key=lambda r: -abs(r["chg_pct"] or 0))
-            df = table(rows, extra=[("volume", "Volume"), ("oi", "Fut OI"), ("trend", "Trend"), ("signal", "Signal"),
-                                      ("note", "Note")])
-            st.caption(f"{len(df)} stocks · sorted by size of today's move")
-            st.dataframe(styled(df), hide_index=True, use_container_width=True, height=640, column_config=COLCFG)
-
-        watch_panel(q, only)
+    if view == "watch":
+        market_watch.render(refresh)
 
 
     # ---------------------------------------------------------------- status
-    with tab_status:
+    if view == "status":
         @st.fragment(run_every=refresh)
         def status_panel():
             c = st.columns(4)

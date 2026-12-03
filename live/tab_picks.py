@@ -5,7 +5,7 @@ import streamlit as st
 
 from live.picks import MIN_RR, READY, WATCH, WEIGHTS, Picks
 from live.picks import __doc__ as PICKS_DOC
-from live.ui import AMBER, GREEN, MUTED, RED, card, color, engine, fmt
+from live.ui import AMBER, GREEN, MUTED, RED, card, click_df, color, engine, fmt
 
 STATUS_COLOR = {"Ready": GREEN, "Watch": AMBER, "Avoid": RED, "": MUTED}
 PART_NAMES = {"buildup": "OI build-up", "macd": "15m MACD", "rsi": "15m RSI", "sma": "SMA 20D", "vwap": "VWAP side", "rvol": "Relative volume",
@@ -38,6 +38,10 @@ def _market_cards(p: Picks):
 
 def _table(rows: list) -> None:
     df = pd.DataFrame(rows)
+    for c in ("ltp", "chg_pct", "oi_chg_pct", "oi45", "rsi", "sma_pct", "vwap_pct", "rvol", "mom", "stop", "target",
+              "rr", "risk_lot", "score"):
+        if c in df:
+            df[c] = pd.to_numeric(df[c], errors="coerce")
     t = pd.DataFrame({
         "Status": df["status"].replace("", "—"), "Symbol": df["symbol"], "Side": df["side"], "Score": df["score"],
         "LTP": df["ltp"], "Chg %": df["chg_pct"], "Build-up": df["buildup"], "OI Chg %": df["oi_chg_pct"],
@@ -52,7 +56,7 @@ def _table(rows: list) -> None:
     sty = fn(lambda v: f"color:{GREEN if v == 'LONG' else RED};font-weight:600", subset=["Side"])
     sty = fn(lambda v: f"color:{GREEN if v > 0 else RED if v < 0 else MUTED};font-weight:600"
              if isinstance(v, float) and not pd.isna(v) else "", subset=["Chg %", "OI Chg %", "OI 45m %", "vs SMA 20D", "VWAP %"])
-    st.dataframe(sty, hide_index=True, use_container_width=True, height=min(38 + 35 * len(t), 640), column_config={
+    click_df(sty, "pk_table", hide_index=True, use_container_width=True, height=min(38 + 35 * len(t), 640), column_config={
         "Score": st.column_config.ProgressColumn(format="%.0f", min_value=0, max_value=100,
                                                  help=f"Ready ≥ {READY} (with fresh cross, matching build-up, RSI and SMA 20D on the right side), "
                                                       f"Watch ≥ {WATCH}"),
@@ -82,7 +86,7 @@ def _breakdown(r: dict):
                            marker_color=[GREEN if v >= WEIGHTS[k] * 0.6 else AMBER if v > 0 else MUTED
                                          for k, v in zip(keys, vals)],
                            text=[f"{v:.1f}" for v in vals], textposition="outside"))
-    fig.update_layout(template="plotly_dark", height=300, margin=dict(l=10, r=30, t=10, b=10),
+    fig.update_layout(height=300, margin=dict(l=10, r=30, t=10, b=10),
                       paper_bgcolor="rgba(0,0,0,0)", plot_bgcolor="rgba(0,0,0,0)",
                       xaxis=dict(range=[0, 22], gridcolor="rgba(148,163,184,.12)"), yaxis=dict(autorange="reversed"))
     return fig

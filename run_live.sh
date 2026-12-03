@@ -19,4 +19,4 @@ shift || true
 mkdir -p "$DIR"
 echo "Starting $SRC on http://localhost:$PORT"
 DATA_SOURCE="$SRC" DATA_DIR="$PWD/$DIR" \
-  ./.venv/bin/streamlit run live/app.py --server.port "$PORT" --server.headless true --theme.base dark "$@"
+  ./.venv/bin/streamlit run live/app.py --server.port "$PORT" --server.headless true "$@"

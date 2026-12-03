@@ -6,6 +6,7 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 from live.indicators import MACD_RULES
+from live.ui import chart_link
 from live.ui import GREEN, MUTED, RED, engine
 
 # Runs inside Streamlit's same-origin component iframe and uses the parent page's window, so the sound and
@@ -42,7 +43,7 @@ try {
 """
 
 _PERMISSION = """
-<div style="font-family:sans-serif;font-size:13px;color:#cbd5e1">
+<div style="font-family:sans-serif;font-size:13px;color:#94a3b8">
 <button id="b" style="background:#1f2937;color:#e5e7eb;border:1px solid #475569;border-radius:8px;padding:5px 10px;
  cursor:pointer;font-size:13px">🖥 Enable desktop notifications</button> <span id="s"></span></div>
 <script>
@@ -66,7 +67,7 @@ def _alert_html(a: dict) -> str:
     t = pd.Timestamp(a["time"]).strftime("%H:%M")
     return (f"<div style='display:flex;justify-content:space-between;gap:6px;padding:5px 8px;margin:3px 0;"
             f"border-radius:8px;background:rgba(148,163,184,.07);border-left:3px solid {c};font-size:.82rem'>"
-            f"<span><b>{a['symbol']}</b> <span style='color:{c}'>{'▲ buy zone' if long else '▼ sell zone'}</span></span>"
+            f"<span><b>{chart_link(a['symbol'])}</b> <span style='color:{c}'>{'▲ buy zone' if long else '▼ sell zone'}</span></span>"
             f"<span style='color:{MUTED}'>{a['score']:.0f} · {t}</span></div>")
 
 
@@ -142,4 +143,4 @@ def render(refresh: int):
                 engine.settings["rsi_level"] = st.slider("RSI level", 50, 80, int(engine.settings.get("rsi_level", 60)))
             engine.settings["use_sma"] = st.toggle("Require LTP above SMA 20D (below for SELL) · signals and Ready picks",
                                                    bool(engine.settings.get("use_sma", True)))
-        st.caption(f"Data: {engine.source_label} · signals only, no orders")
+        st.caption("Saket Market · signals only, no orders")
