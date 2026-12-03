@@ -6,7 +6,8 @@ For each stock both sides are scored and the stronger side is kept. Parts (each 
                             day OI change vs SIGNAL_OI_PCT (70%) and OI change in the last 45 min (30%, +1% = full).
                             Short covering / long unwinding count 0.35.
     15m MACD           15   fresh cross in that direction within N candles = 1, on that side only = 0.4
-                            (cross = MACD line crossing 0 by default; see the MACD rule under Settings)
+                            (cross = MACD or signal line crossed 0 today and still on that side, by default;
+                            see the MACD rule under Settings)
     15m RSI(14)        10   longs: 0 at RSI 50, full at the RSI level (60); shorts: 0 at 50, full at 100 - level (40)
     SMA 20D            10   LTP vs the daily SMA 20 (today's LTP as the 20th close): right side = 0.6, full at 2% beyond;
                             wrong side = 0
@@ -239,7 +240,7 @@ class Picks:
             oi_now, oi_chg = s.oi_change()
             n = s.completed_count(now)
             bars = s.bars[:n]
-            m = s.macd_state(now, within, e.settings.get("macd_rule", "macd0")) if s.bars_ready else {}
+            m = s.macd_state(now, within, e.settings.get("macd_rule", "today0")) if s.bars_ready else {}
             idx = n - 1
             if m.get("cross_time") is not None:
                 hit = [i for i, b in enumerate(bars) if b[0] == m["cross_time"]]
@@ -299,7 +300,7 @@ class Picks:
             if ctx["oi45"] is not None and abs(ctx["oi45"]) >= 0.3:
                 why.append(f"OI {ctx['oi45']:+.1f}% in 45m")
             if parts["fresh"]:
-                why.append(f"{cross_phrase(e.settings.get('macd_rule', 'macd0'), d == 1)} {m.get('cross_ago')} bar(s) ago")
+                why.append(f"{cross_phrase(e.settings.get('macd_rule', 'today0'), d == 1)} {m.get('cross_ago')} bar(s) ago")
             if m.get("rsi") is not None:
                 why.append(f"RSI {m['rsi']:.0f}")
             if ctx["sma_pct"] is not None:

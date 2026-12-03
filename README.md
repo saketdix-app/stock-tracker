@@ -59,7 +59,7 @@ and short, and the stronger side is kept.
 | Part | Weight | What it measures |
 |---|---|---|
 | OI build-up | 20 | Long build-up for longs, short build-up for shorts; day OI change plus OI change in the last 45 min |
-| 15m MACD | 15 | Fresh MACD zero cross in that direction (full), or MACD on that side of 0 (partial); follows the MACD rule setting |
+| 15m MACD | 15 | MACD/signal line crossed 0 today in that direction (full), or both on that side of 0 (partial); follows the MACD rule setting |
 | 15m RSI(14) | 10 | Longs: 0 at RSI 50, full at 60. Shorts: 0 at 50, full at 40 |
 | SMA 20D | 10 | LTP on the right side of the daily SMA 20 (0.6), full at 2% beyond |
 | Relative volume | 10 | Cross-candle volume vs the same 15-minute slot on earlier days |
@@ -103,21 +103,24 @@ thresholds. Alerts need the app open in a browser tab; a background tab is fine.
 conditions off, in the sidebar under ⚙️ Settings.
 - **BUY**:
   - day change ≥ +2%;
-  - 15m MACD line crosses **above 0** (see MACD rule below);
+  - 15m MACD or signal line crossed **above 0 today**, and both are still above 0 (see MACD rule below);
   - futures OI up ≥ 5% vs previous day;
   - 15m RSI(14) ≥ 60;
   - LTP above the daily SMA 20.
 - **SELL**:
   - day change ≤ −2%;
-  - 15m MACD line crosses **below 0**;
+  - 15m MACD or signal line crossed **below 0 today**, and both are still below 0;
   - futures OI up ≥ 5% (short build-up);
   - 15m RSI(14) ≤ 40;
   - LTP below the daily SMA 20.
 
-**MACD rule.** MACD line = 12 EMA − 26 EMA; signal line = 9-period EMA of the MACD line. By default the MACD
-condition is the **MACD line crossing 0** within the last N candles (`SIGNAL_CROSS_WITHIN`, default 3):
-crossing above 0 counts for BUY, crossing below 0 for SELL. Under ⚙️ Settings → **MACD rule** (or `SIGNAL_MACD_RULE`
-in `.env`) you can pick instead:
+**MACD rule.** MACD line = 12 EMA − 26 EMA; signal line = 9-period EMA of the MACD line. By default
+(`today0`) the MACD condition holds when the **MACD line or the signal line crossed 0 at any time today**
+(or within the last `SIGNAL_CROSS_WITHIN` candles, if that reaches further back), **and both are still on that
+side of 0**. Crossing above counts for BUY, crossing below for SELL. If either line crosses back, the condition drops.
+Under ⚙️ Settings → **MACD rule** (or `SIGNAL_MACD_RULE` in `.env`) you can instead require a fresh cross within the
+last N candles (`SIGNAL_CROSS_WITHIN`, default 3):
+- `macd0`: the MACD line crosses 0;
 - `signal0`: the signal line crosses 0 (slower, more confirmed);
 - `cross`: the MACD line crosses its signal line (earliest).
 

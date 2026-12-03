@@ -2,8 +2,12 @@
 Live engine: keeps every F&O stock's price, futures OI and 15-minute candles up to date,
 and evaluates the signal rules every few seconds.
 
-MACD rule (setting "macd_rule", SIGNAL_MACD_RULE in .env), all within the last N candles (SIGNAL_CROSS_WITHIN):
-    "macd0" (default)    the MACD line (12 EMA - 26 EMA) crossed 0: above = bull (BUY), below = bear (SELL)
+MACD rule (setting "macd_rule", SIGNAL_MACD_RULE in .env):
+    "today0" (default)   the MACD line (12 EMA - 26 EMA) or the signal line (its 9 EMA) crossed 0 today (or within
+                         the last N candles, whichever is longer) and both are still on that side:
+                         above = bull (BUY), below = bear (SELL)
+    the rules below need the cross within the last N candles (SIGNAL_CROSS_WITHIN):
+    "macd0"              the MACD line crossed 0
     "signal0"            the signal line (9-period EMA of the MACD line) crossed 0
     "cross"              the MACD line crossed its signal line
 BUY  = day change >= +price_pct  AND  MACD bull cross (15m)  AND  futures OI change >= +oi_pct
@@ -28,7 +32,7 @@ import pandas as pd
 
 from .config import CFG
 from .charts import rsi
-from .indicators import last_cross, macd, rule_col
+from .indicators import last_cross, macd, rule_col, zero_cross_today
 from .cash import CashMarket
 from .universe import Underlying, load_eq_tokens, load_universe
 
@@ -106,7 +110,7 @@ class StockState:
             n -= 1
         return n
 
-    def macd_state(self, now: pd.Timestamp, within: int, rule: str = "macd0") -> dict:
+    def macd_state(self, now: pd.Timestamp, within: int, rule: str = "today0") -> dict:
         """cross = the rule's zero cross (see MACD_RULES); trend = that column above/below 0 now."""
         n = self.completed_count(now)
         key = (n, within, rule, self.bars[n - 1][4] if n else None)
@@ -117,11 +121,16 @@ class StockState:
         if n >= 35:
             closes = pd.Series([b[4] for b in self.bars[:n]], index=[b[0] for b in self.bars[:n]])
             m = macd(closes)
-            col = rule_col(rule)
-            side, t, ago = last_cross(m, within, col)
+            if rule == "today0":
+                side, t, ago = zero_cross_today(m, within)
+                mv, sv = m["macd"].iloc[-1], m["signal"].iloc[-1]
+                trend = "BULL" if mv > 0 and sv > 0 else "BEAR" if mv < 0 and sv < 0 else None
+            else:
+                col = rule_col(rule)
+                side, t, ago = last_cross(m, within, col)
+                trend = "BULL" if m[col].iloc[-1] > 0 else "BEAR"
             res.update(cross=side, cross_time=t, cross_ago=ago, macd=float(m["macd"].iloc[-1]),
-                       signal=float(m["signal"].iloc[-1]),
-                       trend="BULL" if m[col].iloc[-1] > 0 else "BEAR")
+                       signal=float(m["signal"].iloc[-1]), trend=trend)
             r = rsi(closes).iloc[-1]
             res["rsi"] = None if pd.isna(r) else float(r)
         self._macd_cache = (key, res)
@@ -499,7 +508,7 @@ class Engine:
             for s in self.stocks.values():
                 chg = ((s.ltp - s.prev_close) / s.prev_close * 100) if s.ltp and s.prev_close else None
                 oi_now, oi_chg = s.oi_change()
-                m = s.macd_state(now, int(st["cross_within"]), st.get("macd_rule", "macd0")) if s.bars_ready else {}
+                m = s.macd_state(now, int(st["cross_within"]), st.get("macd_rule", "today0")) if s.bars_ready else {}
                 # A >20% day move in an F&O stock means a split/bonus/demerger, not a real move:
                 # previous close and previous OI are unadjusted, so keep it out of signals.
                 corp = chg is not None and abs(chg) > 20

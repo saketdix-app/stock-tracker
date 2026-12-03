@@ -128,7 +128,7 @@ def render(refresh: int):
             engine.settings["oi_pct"] = st.number_input("Futures OI rise ≥ %", 0.1, 100.0,
                                                         float(engine.settings["oi_pct"]), 0.5)
             rules = {k: v[1] for k, v in MACD_RULES.items()}
-            cur = engine.settings.get("macd_rule", "macd0")
+            cur = engine.settings.get("macd_rule", "today0")
             engine.settings["macd_rule"] = st.radio(
                 "MACD rule", list(rules), format_func=rules.get,
                 index=list(rules).index(cur) if cur in rules else 0,

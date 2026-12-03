@@ -41,8 +41,9 @@ class Config:
     price_pct: float = _f("SIGNAL_PRICE_PCT", 2.0)
     oi_pct: float = _f("SIGNAL_OI_PCT", 5.0)
     cross_within: int = int(_f("SIGNAL_CROSS_WITHIN", 3))
-    # macd0 = MACD line crosses 0, signal0 = signal line crosses 0, cross = MACD crosses its signal line
-    macd_rule: str = os.getenv("SIGNAL_MACD_RULE", "macd0").strip() or "macd0"
+    # today0 = MACD or signal line crossed 0 today and still on that side, macd0 = MACD line crosses 0,
+    # signal0 = signal line crosses 0, cross = MACD crosses its signal line (last three: within N candles)
+    macd_rule: str = os.getenv("SIGNAL_MACD_RULE", "today0").strip() or "today0"
 
     @property
     def missing_credentials(self):
