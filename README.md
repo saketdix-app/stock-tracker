@@ -59,7 +59,7 @@ and short, and the stronger side is kept.
 | Part | Weight | What it measures |
 |---|---|---|
 | OI build-up | 20 | Long build-up for longs, short build-up for shorts; day OI change plus OI change in the last 45 min |
-| 15m MACD | 15 | Fresh signal-line zero cross in that direction (full), or signal line on that side of 0 (partial); follows the MACD rule setting |
+| 15m MACD | 15 | Fresh MACD zero cross in that direction (full), or MACD on that side of 0 (partial); follows the MACD rule setting |
 | 15m RSI(14) | 10 | Longs: 0 at RSI 50, full at 60. Shorts: 0 at 50, full at 40 |
 | SMA 20D | 10 | LTP on the right side of the daily SMA 20 (0.6), full at 2% beyond |
 | Relative volume | 10 | Cross-candle volume vs the same 15-minute slot on earlier days |
@@ -103,21 +103,25 @@ thresholds. Alerts need the app open in a browser tab; a background tab is fine.
 conditions off, in the sidebar under ⚙️ Settings.
 - **BUY**:
   - day change ≥ +2%;
-  - 15m MACD signal line crosses **above 0** (see MACD rule below);
+  - 15m MACD line crosses **above 0** (see MACD rule below);
   - futures OI up ≥ 5% vs previous day;
   - 15m RSI(14) ≥ 60;
   - LTP above the daily SMA 20.
 - **SELL**:
   - day change ≤ −2%;
-  - 15m MACD signal line crosses **below 0**;
+  - 15m MACD line crosses **below 0**;
   - futures OI up ≥ 5% (short build-up);
   - 15m RSI(14) ≤ 40;
   - LTP below the daily SMA 20.
 
-**MACD rule.** MACD = 12 EMA − 26 EMA. The signal line is the 9-period EMA of the MACD line. By default the
-MACD condition is the **signal line crossing 0** within the last N candles. It's slower than a MACD/signal cross,
-but it confirms the trend has turned. Under ⚙️ Settings → **MACD rule** you can switch back to "MACD crosses
-signal line". Trade Picks follow the same rule.
+**MACD rule.** MACD line = 12 EMA − 26 EMA; signal line = 9-period EMA of the MACD line. By default the MACD
+condition is the **MACD line crossing 0** within the last N candles (`SIGNAL_CROSS_WITHIN`, default 3):
+crossing above 0 counts for BUY, crossing below 0 for SELL. Under ⚙️ Settings → **MACD rule** (or `SIGNAL_MACD_RULE`
+in `.env`) you can pick instead:
+- `signal0`: the signal line crosses 0 (slower, more confirmed);
+- `cross`: the MACD line crosses its signal line (earliest).
+
+Trade Picks follow the same rule.
 
 RSI uses completed 15m candles. SMA 20D uses the last 19 daily closes plus today's LTP, the same line as on the charts.
 "Close to triggering" lists stocks that meet all but one condition.

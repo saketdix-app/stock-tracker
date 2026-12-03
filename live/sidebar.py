@@ -5,6 +5,7 @@ import pandas as pd
 import streamlit as st
 import streamlit.components.v1 as components
 
+from live.indicators import MACD_RULES
 from live.ui import GREEN, MUTED, RED, engine
 
 # Runs inside Streamlit's same-origin component iframe and uses the parent page's window, so the sound and
@@ -126,12 +127,13 @@ def render(refresh: int):
                                                            float(engine.settings["price_pct"]), 0.1)
             engine.settings["oi_pct"] = st.number_input("Futures OI rise ≥ %", 0.1, 100.0,
                                                         float(engine.settings["oi_pct"]), 0.5)
-            rules = {"signal0": "Signal line crosses 0", "cross": "MACD crosses signal line"}
+            rules = {k: v[1] for k, v in MACD_RULES.items()}
+            cur = engine.settings.get("macd_rule", "macd0")
             engine.settings["macd_rule"] = st.radio(
                 "MACD rule", list(rules), format_func=rules.get,
-                index=list(rules).index(engine.settings.get("macd_rule", "signal0")),
-                help="Signal line = 9-period EMA of the MACD line. 'Crosses 0' is slower and confirms the trend; "
-                     "'MACD crosses signal line' is the earlier, faster turn.")
+                index=list(rules).index(cur) if cur in rules else 0,
+                help="MACD line = 12 EMA − 26 EMA; signal line = 9-period EMA of the MACD line. Crossing above 0 "
+                     "gives BUY, below 0 gives SELL. 'MACD crosses signal line' is the earliest, fastest turn.")
             engine.settings["cross_within"] = st.slider("MACD cross within last N candles", 1, 8,
                                                         int(engine.settings["cross_within"]))
             engine.settings["use_rsi"] = st.toggle("Require 15m RSI ≥ level (≤ 100 − level for SELL) · signals and Ready picks",
