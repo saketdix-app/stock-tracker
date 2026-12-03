@@ -108,7 +108,7 @@ The dashboard only shows signals and never places orders. These settings are use
 | `DATA_SOURCE` | `angel` | Only used when you run `streamlit` yourself. Docker and `./run_live.sh <broker>` set it for you. |
 | `SIGNAL_PRICE_PCT` | `2` | Day change % needed for a BUY/SELL signal |
 | `SIGNAL_OI_PCT` | `5` | Futures OI rise % vs previous day needed for a signal |
-| `SIGNAL_CROSS_WITHIN` | `2` | The 15m MACD cross must be within this many candles |
+| `SIGNAL_CROSS_WITHIN` | `3` | The 15m MACD cross (signal line crossing 0 by default) must be within this many candles |
 | `OI_EXPIRIES` | `2` | Futures expiries added together for OI (2 = near + next month) |
 | `HISTORY_DAYS` | `7` | Days of 15m candles loaded for MACD |
 

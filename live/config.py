@@ -40,7 +40,7 @@ class Config:
     # Default signal thresholds (changeable live in the sidebar)
     price_pct: float = _f("SIGNAL_PRICE_PCT", 2.0)
     oi_pct: float = _f("SIGNAL_OI_PCT", 5.0)
-    cross_within: int = int(_f("SIGNAL_CROSS_WITHIN", 2))
+    cross_within: int = int(_f("SIGNAL_CROSS_WITHIN", 3))
 
     @property
     def missing_credentials(self):
