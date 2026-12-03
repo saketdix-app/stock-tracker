@@ -222,6 +222,19 @@ Tabs: **All**, **🟢 Positive**, **🔴 Negative**, **⚪ Neutral**. You can fi
 The label is a keyword count on the headline, with "not" and "despite" handled. The matched words are shown on
 each item. It reads headlines, not articles, so check before acting on it.
 
+### Market → Ask NSE
+Ask questions in plain words, for example "top F&O gainers with volume", "which buy-zone stocks are near target" or
+"APOLLOHOSP vs NIFTY over the last month". Claude answers using NSE's official MCP servers (`mcp.nseindia.in`: live
+cash market and bhavcopy history) plus the app's own Trade Picks and buy/sell zones (`live/page_ask.py`). The tools it
+calls are listed under each answer, with the tokens used and an estimated cost.
+
+- Needs `ANTHROPIC_API_KEY` in `.env` (console.anthropic.com → API keys). Anthropic bills each question, separately
+  from any Claude subscription; the key stays in `.env` and never goes to git.
+- Defaults: model `claude-opus-5-5`, effort `low` (cheaper, fine for data lookups). Change with `ASK_MODEL` and
+  `ASK_EFFORT` in `.env`. If the model declines a question, the API retries it on a fallback model automatically.
+- Each follow-up resends the conversation, so **🧹 New chat** keeps longer sessions cheaper.
+- Information only, not investment advice; nothing places orders.
+
 ### Charts
 Charts use TradingView's open-source Lightweight Charts with the app's own data (`live/tvchart.py`, `live/ohlc.py`).
 They appear in the chart pop-up, on the **Market → Chart** page (full width, any stock), on the F&O Charts tab,
