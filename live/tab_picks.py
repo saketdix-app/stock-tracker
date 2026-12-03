@@ -38,13 +38,13 @@ def _market_cards(p: Picks):
 
 def _table(rows: list) -> None:
     df = pd.DataFrame(rows)
-    for c in ("ltp", "chg_pct", "oi_chg_pct", "oi45", "rsi", "sma_pct", "vwap_pct", "rvol", "mom", "stop", "target",
+    for c in ("ltp", "chg_pct", "oi_chg_pct", "oi45", "rsi", "sma_pct", "vwap_pct", "rvol", "mom", "stop", "target", "fut_ltp",
               "target2r", "disp", "from_open", "rr", "risk_lot", "score"):
         if c in df:
             df[c] = pd.to_numeric(df[c], errors="coerce")
     t = pd.DataFrame({
         "Status": df["status"].replace("", "—"), "Symbol": df["symbol"], "Side": df["side"], "Score": df["score"],
-        "LTP": df["ltp"], "Chg %": df["chg_pct"], "Disp": df["disp"], "PDH/PDL": df["levels"], "Build-up": df["buildup"], "OI Chg %": df["oi_chg_pct"],
+        "LTP": df["ltp"], "Fut LTP": df["fut_ltp"], "Chg %": df["chg_pct"], "Disp": df["disp"], "PDH/PDL": df["levels"], "Build-up": df["buildup"], "OI Chg %": df["oi_chg_pct"],
         "OI 45m %": df["oi45"], "MACD": df["macd"], "RSI": df["rsi"], "vs SMA 20D": df["sma_pct"], "VWAP %": df["vwap_pct"], "RVOL": df["rvol"],
         "Trend": df["mom"], "Sector": df["sector"] + df["quad"].map(lambda q: f" · {q}" if q else ""),
         "Stop": df["stop"], "Target": df["target"], "2R": df["target2r"], "R:R": df["rr"], "Lot": df["lot"], "₹ risk/lot": df["risk_lot"],
@@ -60,7 +60,8 @@ def _table(rows: list) -> None:
         "Score": st.column_config.ProgressColumn(format="%.0f", min_value=0, max_value=100,
                                                  help=f"Ready ≥ {READY} (with fresh cross, matching build-up, RSI and SMA 20D on the right side), "
                                                       f"Watch ≥ {WATCH}"),
-        "LTP": st.column_config.NumberColumn(format="%.2f"),
+        "LTP": st.column_config.NumberColumn(format="%.2f", help="Spot (cash) price; stop and target are on this price"),
+        "Fut LTP": st.column_config.NumberColumn(format="%.2f", help="Near-month futures price (premium or discount to spot)"),
         "Chg %": st.column_config.NumberColumn(format="%+.2f%%"),
         "OI Chg %": st.column_config.NumberColumn(format="%+.1f%%", help="Futures OI vs previous day"),
         "OI 45m %": st.column_config.NumberColumn(format="%+.1f%%", help="Futures OI change in the last 45 minutes"),
@@ -167,6 +168,11 @@ def render(refresh: int):
                 st.markdown(f"Entry ≈ {r['ltp']:.2f} · stop {r['stop']:.2f} · target {r['target']:.2f} · 2R {r['target2r']:.2f} · "
                             f"R:R {r['rr']:.1f} · ATR(15m) {r['atr']:.2f}  \n"
                             f"Risk per lot ({r['lot']}): **₹{r['risk_lot']:,.0f}**")
+                fut = r.get("fut_ltp")
+                if fut:
+                    bs = fut - r["ltp"]
+                    st.markdown(f"On near-month **futures** (now {fut:,.2f}, {bs:+,.2f} vs spot): entry ≈ {fut:.2f} · "
+                                f"stop {r['stop'] + bs:.2f} · target {r['target'] + bs:.2f} · 2R {r['target2r'] + bs:.2f}")
 
     body(show, side)
     with st.expander("How the trade score works"):

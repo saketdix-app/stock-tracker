@@ -68,6 +68,7 @@ class StockState:
         self.oi_hist: deque = deque(maxlen=480)  # (time, total OI) sampled once a minute
         self.oi: Dict[str, Optional[int]] = {f.token: None for f in u.futures}
         self.prev_oi: Dict[str, Optional[int]] = {f.token: None for f in u.futures}
+        self.fut_px: Dict[str, Optional[float]] = {f.token: None for f in u.futures}  # LTP of every expiry
         self.bars: List[list] = []           # [start, open, high, low, close, volume]
         self.bars_ready = False
         self.candle_src = ""
@@ -259,6 +260,8 @@ class Engine:
             if item:
                 s, tok = item
                 s.oi[tok] = int(q.get("opnInterest") or 0)
+                if q.get("ltp"):
+                    s.fut_px[tok] = float(q["ltp"])
                 if tok == s.u.futures[0].token:
                     s.fut_ltp = float(q["ltp"])
                     s.fut_volume = int(q.get("tradeVolume") or 0)
@@ -395,6 +398,8 @@ class Engine:
             else:
                 if m.get("open_interest") is not None:
                     s.oi[kind] = int(m["open_interest"])
+                if ltp:
+                    s.fut_px[kind] = ltp
                 if kind == s.u.futures[0].token and ltp:
                     s.fut_ltp = ltp
                     if m.get("volume_trade_for_the_day") is not None:

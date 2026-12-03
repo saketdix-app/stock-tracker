@@ -234,6 +234,13 @@ in the Scanner and in Stock Momentum.
 - **Legend**: open, high, low, close, change, volume, SMA, RSI and MACD under the crosshair.
 - **Details strip**: day open, high, low, previous close, VWAP, volume, 52-week range and, for F&O stocks, futures LTP, OI,
   OI change and lot size.
+- **Spot vs futures**: for F&O stocks, a row under the details shows the spot (cash) price and every loaded futures
+  expiry (near and next month by default; `OI_EXPIRIES=3` adds the far month) with its premium (+) or discount (−) to spot
+  and days to expiry. Futures usually trade a little above spot (cost of carry) and the gap shrinks to 0 at expiry.
+  The app's signals, stops and targets are on the spot price; Trade Picks also gives them on near-month futures
+  (spot level + the current premium).
+- **Fits the window**: in the chart pop-up and on the Chart page the chart shrinks so the price, RSI and MACD panes all
+  stay on screen.
 - **NSE ↗**: opens the same stock and timeframe on NSE's official chart (charting.nseindia.in) in a new tab.
   NSE does not allow that chart inside other apps, so it is a link, not an embedded chart.
 - Scroll to zoom, drag to pan, drag the pane separators to resize. Charts don't auto-refresh, so your zoom and

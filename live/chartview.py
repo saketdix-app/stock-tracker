@@ -90,7 +90,7 @@ def details_strip(sym: str):
              ("Prev close", n(prev)), ("VWAP", n(q.get("vwap"))), ("Volume", vol(q.get("volume"))),
              ("52W high", n(f.get("hi52"))), ("52W low", n(f.get("lo52")))]
     if row:
-        items += [("Fut LTP", n(row.get("fut_ltp"))), ("Fut OI", vol(row.get("oi"))),
+        items += [("Fut OI", vol(row.get("oi"))),
                   ("OI chg", f"{row['oi_chg_pct']:+.2f}%" if row.get("oi_chg_pct") is not None else "—"),
                   ("Lot", f"{row.get('lot') or '—'}")]
     head = (f"<span style='font-size:1.5rem;font-weight:700'>{sym}</span> "
@@ -98,16 +98,54 @@ def details_strip(sym: str):
                f"<span style='color:{c};margin-left:8px;font-weight:600'>{ltp - prev:+,.2f} ({chg:+.2f}%)</span>"
                if ltp and prev else "")
             + (" <span class='chip wait' style='margin-left:8px'>F&amp;O</span>" if row else ""))
-    grid = "".join(f"<div><div style='font-size:.72rem;opacity:.65'>{k}</div><div style='font-weight:600'>{v}</div></div>"
+    grid = "".join(f"<div><div style='font-size:.68rem;opacity:.65'>{k}</div><div style='font-weight:600;font-size:.86rem'>{v}</div></div>"
                    for k, v in items)
-    st.markdown(f"<div style='margin:2px 0 8px'>{head}</div>"
-                f"<div style='display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:8px 14px;"
-                f"padding:10px 12px;border:1px solid rgba(148,163,184,.2);border-radius:12px;margin-bottom:8px'>{grid}</div>",
-                unsafe_allow_html=True)
+    st.markdown(f"<div style='margin:0 0 6px'>{head}</div>"
+                f"<div style='display:grid;grid-template-columns:repeat(auto-fill,minmax(78px,1fr));gap:4px 12px;"
+                f"padding:6px 10px;border:1px solid rgba(148,163,184,.2);border-radius:10px;margin-bottom:6px'>{grid}</div>"
+                + futures_html(sym, ltp), unsafe_allow_html=True)
+
+
+def futures_rows(sym: str, spot=None) -> list:
+    """Every loaded futures expiry of an F&O stock: price and premium (+) / discount (-) to the spot price."""
+    s = engine.stocks.get(sym)
+    if not s or not s.u.futures:
+        return []
+    spot = spot or s.ltp
+    out = []
+    for i, f in enumerate(s.u.futures):
+        px = (getattr(s, "fut_px", {}) or {}).get(f.token) or (s.fut_ltp if i == 0 else None)
+        basis = px - spot if px and spot else None
+        out.append({"label": ("Near" if i == 0 else "Next" if i == 1 else "Far") + " month",
+                    "month": pd.Timestamp(f.expiry).strftime("%b").upper(), "expiry": pd.Timestamp(f.expiry),
+                    "symbol": f.symbol, "px": px, "basis": basis,
+                    "basis_pct": basis / spot * 100 if basis is not None else None, "lot": f.lot})
+    return out
+
+
+def futures_html(sym: str, spot=None) -> str:
+    rows = futures_rows(sym, spot)
+    if not rows:
+        return ""
+    cells = [f"<div><div style='font-size:.68rem;opacity:.65'>Spot (cash)</div>"
+             f"<div style='font-weight:700;font-size:.9rem'>{'₹{:,.2f}'.format(spot) if spot else '—'}</div></div>"]
+    for r in rows:
+        if r["basis"] is None:
+            b = "<span style='opacity:.6'>no price yet</span>"
+        else:
+            c = GREEN if r["basis"] > 0 else RED if r["basis"] < 0 else MUTED
+            b = (f"<span style='color:{c};font-weight:600'>{r['basis']:+,.2f} ({r['basis_pct']:+.2f}%)</span> "
+                 f"<span style='opacity:.6'>{'premium' if r['basis'] > 0 else 'discount' if r['basis'] < 0 else 'flat'}</span>")
+        days = (r["expiry"].date() - pd.Timestamp.now(tz="Asia/Kolkata").date()).days
+        cells.append(f"<div title='{r['symbol']}'><div style='font-size:.68rem;opacity:.65'>{r['month']} futures · "
+                     f"{r['label'].lower()} · expires {r['expiry']:%d %b} ({days}d)</div>"
+                     f"<div style='font-size:.9rem'><b>{'₹{:,.2f}'.format(r['px']) if r['px'] else '—'}</b> {b}</div></div>")
+    return ("<div style='display:flex;flex-wrap:wrap;gap:6px 22px;padding:6px 10px;margin-bottom:6px;border-radius:10px;"
+            "background:rgba(99,102,241,.07);border:1px solid rgba(99,102,241,.25)'>" + "".join(cells) + "</div>")
 
 
 def chart_block(sym: str, key: str, height: int = 600, tf_default: str = None, details: bool = True,
-                news: bool = True):
+                news: bool = True, fit: bool = False):
     """Interactive TradingView-style chart with a timeframe bar. Not auto-refreshed (keeps zoom and drawings);
     press Refresh for the latest candles."""
     from live import ohlc, tvchart
@@ -115,7 +153,7 @@ def chart_block(sym: str, key: str, height: int = 600, tf_default: str = None, d
         details_strip(sym)
     tfs = list(ohlc.TIMEFRAMES)
     dflt = tf_default or ("15m" if sym in engine.stocks else "1D")
-    a, b, c = st.columns([5, 1, 1.2])
+    a, b, c = st.columns([7, 1, 1.4], vertical_alignment="center")
     tf = a.segmented_control("Timeframe", tfs, default=dflt, key=f"{key}_tf", label_visibility="collapsed") or dflt
     if b.button("↻", key=f"{key}_refresh", help="Refresh: load the latest candles", use_container_width=True):
         ohlc._cache.pop((sym, tf), None)
@@ -126,7 +164,7 @@ def chart_block(sym: str, key: str, height: int = 600, tf_default: str = None, d
     if df.empty:
         st.info(f"No {tf} candles for {sym} right now. Try another timeframe.")
     else:
-        tvchart.render(df, sym, tf, height)
+        tvchart.render(df, sym, tf, height, fit=fit)
         st.caption("Scroll to zoom, drag to move. Use ƒx Indicators for SMA, EMA, Bollinger, VWAP, Supertrend, RSI "
                    "and MACD. Draw with ╱ Trend and ― H-line. Markers: M0 = MACD line crosses 0, R60 = RSI crosses "
                    "above 60, S0 = signal line crosses 0.")
@@ -140,5 +178,5 @@ def _close_dialog():
 
 @st.dialog("📈 Chart", width="large", on_dismiss=_close_dialog)
 def chart_dialog(sym: str):
-    chart_block(sym, "dlg", height=520)
+    chart_block(sym, "dlg", height=620, fit=True)
     st.markdown(f"<a href='chart?sym={sym}' target='_self'>Open full-page chart ↗</a>", unsafe_allow_html=True)

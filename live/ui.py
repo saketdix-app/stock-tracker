@@ -37,6 +37,8 @@ def inject_css():
           background:rgba(148,163,184,.12)}
     .explain {font-size:.88rem; opacity:.85}
     a.stk {color:inherit; text-decoration:none} a.stk:hover {text-decoration:underline}
+    /* pills / segmented controls: wrap onto a second line instead of hiding options behind a sideways scroll */
+    [data-testid="stButtonGroup"] div:has(> button) {flex-wrap:wrap !important; overflow:visible !important; row-gap:4px}
     </style>""", unsafe_allow_html=True)
 
 

@@ -19,4 +19,4 @@ def render(refresh: int):
         st.session_state["chart_page_sym"] = "RELIANCE" if "RELIANCE" in names else names[0]
     sym = st.selectbox("Stock", names, key="chart_page_sym")
     st.query_params["sym"] = sym
-    chartview.chart_block(sym, "page", height=720)
+    chartview.chart_block(sym, "page", height=760, fit=True)

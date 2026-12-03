@@ -29,12 +29,14 @@ def _payload(df: pd.DataFrame, intraday: bool) -> list:
     return out
 
 
-def render(df: pd.DataFrame, sym: str, tf: str, height: int = 620):
+def render(df: pd.DataFrame, sym: str, tf: str, height: int = 620, fit: bool = False):
+    """fit=True: shrink the chart (never below 320px) so that it and its RSI/MACD panes end inside the browser
+    window, e.g. in the chart pop-up. The height is the largest it gets."""
     intraday = TIMEFRAMES[tf][2]
     data = _payload(df, intraday)
     html = (_HTML.replace("__DATA__", json.dumps(data)).replace("__SYM__", json.dumps(sym))
             .replace("__TF__", json.dumps(tf)).replace("__INTRA__", "true" if intraday else "false")
-            .replace("__H__", str(height)))
+            .replace("__H__", str(height)).replace("__FIT__", "true" if fit else "false"))
     components.html(html, height=height + 96)  # room for the toolbar when it wraps to two lines
 
 
@@ -83,7 +85,7 @@ button.on{border-color:var(--acc);color:var(--acc);background:rgba(99,102,241,.1
 </div>
 <div id="box"><div id="legend"></div><div id="hint"></div><div id="chart"></div></div>
 <script>
-const DATA=__DATA__, SYM=__SYM__, TF=__TF__, INTRA=__INTRA__, H=__H__;
+const DATA=__DATA__, SYM=__SYM__, TF=__TF__, INTRA=__INTRA__, H=__H__, FIT=__FIT__;
 document.getElementById('sym').textContent=SYM; document.getElementById('tf').textContent=TF;
 
 // ---- theme: follow the Streamlit page behind this frame
@@ -146,6 +148,13 @@ document.addEventListener('click',e=>{if(!menu.contains(e.target))menu.classList
 // ---- chart (rebuilt from scratch when the type or indicators change; panes: price+volume, RSI, MACD)
 const LC=LightweightCharts, box=document.getElementById('chart');
 box.style.height=H+'px';
+// fit to the window: the iframe is same-origin, so it can measure the page and resize itself
+function fit(){if(!FIT)return;try{const fe=window.frameElement;if(!fe)return;
+  const top=fe.getBoundingClientRect().top, inner=box.getBoundingClientRect().top;
+  const h=Math.max(320,Math.min(H,Math.floor(window.parent.innerHeight-top-inner-20)));
+  box.style.height=h+'px';fe.style.height=(inner+h+10)+'px';}catch(e){}}
+fit();setTimeout(fit,400);setTimeout(fit,1500);
+try{window.parent.addEventListener('resize',fit)}catch(e){}
 let chart=null, main=null, markers=null, byTime={};
 T.forEach((t,i)=>byTime[t]=i);
 const ctypeSel=document.getElementById('ctype');ctypeSel.value=store.get('sm_ctype','candle');

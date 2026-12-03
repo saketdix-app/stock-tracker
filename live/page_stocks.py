@@ -83,10 +83,10 @@ def render(refresh: int):
     header("🚀 Stock Momentum", refresh)
     cash = engine.cash
     indices = [n for n in cash.members] or ["NIFTY 50"]
-    c1, c2, c3 = st.columns([2, 4, 2])
+    c1, c3 = st.columns([1, 1])
     idx = c1.selectbox("Index", indices, key="stk_index")
-    flt = c2.segmented_control("Show", FILTERS, default="All", key="stk_filter") or "All"
     q = c3.text_input("Search", placeholder="e.g. TATA", key="stk_q")
+    flt = st.segmented_control("Show", FILTERS, default="All", key="stk_filter") or "All"
     with st.expander("ℹ️ How the momentum score and signals work"):
         st.markdown(EXPLAIN)
 
