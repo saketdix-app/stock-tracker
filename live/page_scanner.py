@@ -99,6 +99,6 @@ def render(refresh: int):
             st.button("Check again", key="sc_retry")
             return
         sym = st.selectbox("Stock", names, key="sc_sym")
-        chartview.chart_block(sym, "sc", height=600, tf_default="1D" if tf == "Daily" else "15m")
+        chartview.chart_block(sym, "scch", height=600, tf_default="1D" if tf == "Daily" else "15m")
 
     chart_section(tf, within)
