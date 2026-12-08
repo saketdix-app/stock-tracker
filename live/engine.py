@@ -40,6 +40,19 @@ log = logging.getLogger("engine")
 TZ = "Asia/Kolkata"
 BAR = timedelta(minutes=15)
 
+# Feed watchdog (live modes): broker sessions can go quiet while still saying "connected"
+STALL_SECS = 120          # no tick for this long during market hours = stalled feed
+RECONNECT_GAP = 180       # wait at least this long between reconnect attempts
+MAX_RECONNECTS = 3        # then restart the whole app (Docker restarts it: restart: unless-stopped)
+FRESH_START = (9, 0)      # weekdays: an app running since an earlier day restarts at 09:00 IST
+IN_DOCKER = os.path.exists("/.dockerenv")
+
+
+def market_open(t: pd.Timestamp) -> bool:
+    """NSE cash/F&O session: Mon-Fri 09:15-15:30 IST (exchange holidays are not known here)."""
+    m = t.hour * 60 + t.minute
+    return t.weekday() < 5 and 9 * 60 + 15 <= m < 15 * 60 + 30
+
 
 def now_ist() -> pd.Timestamp:
     return pd.Timestamp.now(tz=TZ)
@@ -167,6 +180,13 @@ class Engine:
         self.errors: deque = deque(maxlen=50)
         self.ticks = 0
         self.last_tick: Optional[pd.Timestamp] = None
+        self.started_on = now_ist().date()
+        self._last_rx: Optional[float] = None   # wall-clock time the last tick arrived
+        self._ws_gen = 0                        # status callbacks from a replaced socket are ignored
+        self._last_fix = time.time()
+        self._fails = 0                         # reconnects in a row that brought no ticks back
+        self.feed_reconnects = 0
+        self.watchdog = {"state": "off", "note": "", "last": ""}
         self.stocks: Dict[str, StockState] = {}
         self._tokens: Dict[Tuple[int, str], Tuple[StockState, str]] = {}
         self.rows: List[dict] = []
@@ -185,6 +205,8 @@ class Engine:
     def start(self):
         threading.Thread(target=self._seed, daemon=True, name="seed").start()
         threading.Thread(target=self._eval_loop, daemon=True, name="eval").start()
+        if self.mode != "demo":
+            threading.Thread(target=self._watchdog, daemon=True, name="watchdog").start()
 
     def _err(self, msg: str):
         log.warning(msg)
@@ -267,7 +289,8 @@ class Engine:
                     s.fut_volume = int(q.get("tradeVolume") or 0)
 
         self._step("Connecting live feed")
-        self.ws = a.stream({"NSE": all_eq, "NFO": fut_tokens}, self._on_tick, self._on_ws)
+        self._stream_tokens = {"NSE": all_eq, "NFO": fut_tokens}
+        self._connect_feed()
 
         self._load_prev_oi(a, fut_tokens)
 
@@ -372,6 +395,78 @@ class Engine:
             if item:
                 item[0].prev_oi[tok] = v
 
+    def _connect_feed(self):
+        self._ws_gen += 1
+        gen = self._ws_gen
+        self.ws = self.client.stream(self._stream_tokens, self._on_tick,
+                                     lambda st: self._on_ws(st) if gen == self._ws_gen else None)
+
+    # ------------------------------------------------------------------ feed watchdog
+    def _watchdog(self):
+        """Every 20 s: fresh start once a day, and log in again + reconnect when ticks stop in market hours."""
+        while True:
+            time.sleep(20)
+            try:
+                self._watch_once(now_ist())
+            except Exception as e:
+                self._err(f"Watchdog: {e}")
+
+    def _restart_app(self, why: str):
+        self._err(f"Watchdog: restarting the app ({why})")
+        log.warning("watchdog exit: %s", why)
+        os._exit(3)  # Docker brings the container back with a fresh login and today's data
+
+    def _watch_once(self, now: pd.Timestamp):
+        if self.status != "live" or not hasattr(self, "_stream_tokens"):
+            self.watchdog["state"] = "waiting for startup"
+            return
+        if (IN_DOCKER and self.started_on < now.date() and now.weekday() < 5
+                and (now.hour, now.minute) >= FRESH_START):
+            return self._restart_app(f"running since {self.started_on:%d %b}, fresh start for today")
+        if not market_open(now):
+            self.watchdog["state"] = "idle (market closed)"
+            return
+        if self.last_tick is None or self.last_tick.date() != now.date():
+            # nothing traded today yet: a holiday, or the open is still settling. Not a stalled feed.
+            self.watchdog["state"] = "no trades seen today yet"
+            return
+        quiet = time.time() - max(self._last_rx or 0, self._last_fix)
+        if (self._last_rx or 0) > self._last_fix:
+            self._fails = 0  # ticks came back after the last reconnect
+        if quiet < STALL_SECS:
+            self.watchdog["state"] = "watching" if self._fails == 0 else "reconnected, waiting for ticks"
+            return
+        if time.time() - self._last_fix < RECONNECT_GAP:
+            self.watchdog["state"] = f"no ticks for {quiet:.0f}s, waiting after reconnect"
+            return
+        if self._fails >= MAX_RECONNECTS:
+            if IN_DOCKER:
+                return self._restart_app(f"no ticks after {self._fails} reconnects")
+            self.watchdog["state"] = f"no ticks after {self._fails} reconnects: restart the app"
+            return
+        self._reconnect(f"no ticks for {quiet:.0f}s")
+
+    def _reconnect(self, why: str):
+        self._fails += 1
+        self._last_fix = time.time()
+        self.watchdog["state"] = f"reconnecting ({why})"
+        self._err(f"Watchdog: {why}, logging in again and reconnecting the feed (try {self._fails})")
+        if self.mode == "kite":  # KiteTicker's reactor cannot be restarted in-process
+            if IN_DOCKER:
+                return self._restart_app(why)
+            return
+        old = getattr(self, "ws", None)
+        self._ws_gen += 1  # silence the old socket's close/error callbacks
+        try:
+            if old is not None:
+                old.close_connection()
+        except Exception as e:
+            log.warning("closing old feed: %s", e)
+        self.client.login()
+        self._connect_feed()
+        self.feed_reconnects += 1
+        self.watchdog["last"] = f"{now_ist():%H:%M:%S} {why}"
+
     def _on_ws(self, status: str):
         self.ws_status = status
         if status.startswith("error"):
@@ -381,6 +476,7 @@ class Engine:
         ts = pd.Timestamp(m.get("exchange_timestamp", time.time() * 1000), unit="ms", tz="UTC").tz_convert(TZ)
         self.ticks += 1
         self.last_tick = ts
+        self._last_rx = time.time()
         token = str(m.get("token"))
         if m.get("exchange_type") == 1:
             self.cash.on_tick(token, m, ts)

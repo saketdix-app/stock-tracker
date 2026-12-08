@@ -186,6 +186,9 @@ def render(refresh: int):
                         f"- Stocks with MACD ready: **{with_macd}/{len(engine.rows)}**  \n"
                         f"- Candle source: **{', '.join(f'{k} {v}' for k, v in src.items())}**  \n"
                         f"- Previous-day OI source: **{engine.prev_oi_source or '—'}**  \n"
+                        f"- Feed watchdog: **{engine.watchdog['state']}**"
+                        f" · reconnects today: **{engine.feed_reconnects}**"
+                        + (f" · last: {engine.watchdog['last']}" if engine.watchdog['last'] else "") + "  \n"
                         f"- Data folder: `{CFG.data_dir}`")
             st.markdown("#### Recent errors")
             if engine.errors:

@@ -48,6 +48,17 @@ Docker commands:
 | Restart | `docker compose restart` (one broker: `docker compose restart angel`) |
 | After code or `.env` changes | `docker compose up -d --build --force-recreate --remove-orphans` |
 
+A plain restart does not pick up code changes: the code is built into the image, so use the `--build` command above.
+
+**Feed watchdog.** Broker sessions can go quiet while the feed still says "connected". The app checks every 20 seconds:
+
+- If no tick has arrived for 2 minutes during market hours (Mon–Fri 09:15–15:30 IST) on a day that has traded, it logs in to the broker again and reconnects the feed.
+- If 3 reconnects bring no ticks back, it restarts the app. Docker brings it back (`restart: unless-stopped`).
+- If the app has been running since an earlier day, it restarts itself at 09:00 IST on weekdays, so every session starts with a fresh login and the previous day's OI.
+- Exchange holidays aren't known to the app; a day with no trades is never treated as a stalled feed.
+- Zerodha's feed can't be reconnected in place, so a stalled Kite feed always restarts the app.
+- The Status tab shows the watchdog's state and how many reconnects happened today. Outside Docker it reconnects but never restarts the app.
+
 ## Pages (left sidebar)
 
 **Everywhere:**
