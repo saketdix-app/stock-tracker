@@ -83,7 +83,8 @@ A plain restart does not pick up code changes: the code is built into the image,
 ## Android app
 
 A standalone phone version of Trade Picks with buy / sell zone and exit notifications lives in
-[android/](android/README.md). It logs in to Angel One with keys you enter on the phone (stored encrypted there) and
+[stock-tracker-mobile](https://github.com/saketdix-app/stock-tracker-mobile); download the APK from its
+[latest release](https://github.com/saketdix-app/stock-tracker-mobile/releases/latest). It logs in to Angel One with keys you enter on the phone (stored encrypted there) and
 doesn't need the Mac.
 
 ## Pages (left sidebar)
