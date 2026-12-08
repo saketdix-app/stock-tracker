@@ -80,6 +80,12 @@ A plain restart does not pick up code changes: the code is built into the image,
 - Zerodha's feed can't be reconnected in place, so a stalled Kite feed always restarts the app.
 - The Status tab shows the watchdog's state and how many reconnects happened today. Outside Docker it reconnects but never restarts the app.
 
+## Android app
+
+A standalone phone version of Trade Picks with buy / sell zone and exit notifications lives in
+[android/](android/README.md). It logs in to Angel One with keys you enter on the phone (stored encrypted there) and
+doesn't need the Mac.
+
 ## Pages (left sidebar)
 
 **Everywhere:**
