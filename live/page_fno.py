@@ -197,3 +197,8 @@ def render(refresh: int):
                 st.caption("None")
 
         status_panel()
+        st.divider()
+        from live.ui import restart_control
+        c1, _ = st.columns([1, 3])
+        with c1:
+            restart_control("status_restart")

@@ -190,3 +190,22 @@ def click_df(data, key: str, sym_col: str = "Symbol", **kw):
 def chart_link(sym: str, extra: str = "") -> str:
     """HTML link that opens the chart pop-up (full page reload with ?chart=SYM)."""
     return f'<a class="stk" href="?{extra}chart={sym}" target="_self" title="Open {sym} chart">{sym}</a>'
+
+
+def restart_control(key: str):
+    """'Restart app' with a confirm step. In Docker the container comes back by itself (restart: unless-stopped)."""
+    from live.engine import IN_DOCKER
+    if not IN_DOCKER:
+        st.caption("Restart: this copy runs outside Docker, so restart it from the terminal.")
+        return
+    if st.session_state.get(f"{key}_restarting"):
+        st.info("Restarting… the page reconnects by itself in about a minute.")
+        return
+    with st.popover("🔄 Restart app", use_container_width=True):
+        st.markdown("Logs in to the broker again and reloads prices, OI and candles. "
+                    "Takes about a minute; today's picks and zones are kept. "
+                    "Code changes need **Update** in the Stock Market launcher instead.")
+        if st.button("Yes, restart now", key=f"{key}_go", type="primary", use_container_width=True):
+            st.session_state[f"{key}_restarting"] = True
+            engine.restart_later("restarted from the app")
+            st.rerun()

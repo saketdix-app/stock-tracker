@@ -411,8 +411,12 @@ class Engine:
             except Exception as e:
                 self._err(f"Watchdog: {e}")
 
+    def restart_later(self, why: str, delay: float = 1.5):
+        """Restart from the UI: exit shortly after the click has been answered; Docker starts the app again."""
+        threading.Timer(delay, self._restart_app, args=(why,)).start()
+
     def _restart_app(self, why: str):
-        self._err(f"Watchdog: restarting the app ({why})")
+        self._err(f"Restarting the app ({why})")
         log.warning("watchdog exit: %s", why)
         os._exit(3)  # Docker brings the container back with a fresh login and today's data
 

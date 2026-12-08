@@ -39,6 +39,27 @@ run `./.venv/bin/python kite_login.py` once and sign in (see [ENV_SETUP.md](ENV_
 3. **Open the URL for your broker** and use the left sidebar to switch pages. The sidebar and the browser tab title
    show which broker that copy uses. Live data arrives within about a minute.
 
+### One-click Mac app
+
+Build it once:
+```bash
+launcher/build.sh
+```
+This creates **Stock Market.app** in `~/Applications`. Drag it to the Dock. Clicking it asks what to do:
+
+| Choice | What it does |
+|---|---|
+| Open app | Starts Docker Desktop if needed, starts the app, opens it in your browser |
+| Restart app | Fresh broker login and data (same as the 🔄 button inside the app) |
+| Update app | Rebuilds with the latest code, then restarts (use after `git pull` or code changes) |
+| Stop app | Stops the app |
+
+The same actions work from a terminal: `launcher/stockctl.sh open|restart|update|stop|status`.
+If you move the project folder, run `launcher/build.sh` again.
+
+Inside the app, **🔄 Restart app** (bottom of the sidebar and on the Status tab) does a fresh login and reload in about
+a minute. Today's picks and zones are kept.
+
 Docker commands:
 
 | Action | Command |
