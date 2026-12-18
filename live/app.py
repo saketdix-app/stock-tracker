@@ -12,7 +12,7 @@ ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
 st.set_page_config(page_title="Stock Market", page_icon=os.path.join(ASSETS, "icon.svg"), layout="wide")
 st.logo(os.path.join(ASSETS, "logo.svg"), icon_image=os.path.join(ASSETS, "icon.svg"), size="large")
 
-from live import page_chart, page_fno, page_indices, page_news, page_scanner, page_stocks  # noqa: E402
+from live import page_chart, page_fno, page_indices, page_news, page_scanner, page_smart, page_stocks  # noqa: E402
 from live import chartview, sidebar  # noqa: E402
 from live.ui import PAGES, inject_css  # noqa: E402
 
@@ -25,6 +25,10 @@ def refresh() -> int:
 
 def fno():
     page_fno.render(refresh())
+
+
+def smart():
+    page_smart.render(refresh())
 
 
 def stocks():
@@ -47,14 +51,15 @@ def chart():
     page_chart.render(refresh())
 
 
-PAGES["fno"] = st.Page(fno, title="F&O Live", icon="⚡", url_path="fno", default=True)
+PAGES["smart"] = st.Page(smart, title="Smart Picks", icon="🧠", url_path="smart", default=True)
+PAGES["fno"] = st.Page(fno, title="F&O Live", icon="⚡", url_path="fno")
 PAGES["stocks"] = st.Page(stocks, title="Stock Momentum", icon="🚀", url_path="stocks")
 PAGES["indices"] = st.Page(indices, title="Index Movers", icon="🧭", url_path="indices")
 PAGES["scanner"] = st.Page(scanner, title="RSI & MACD Scanner", icon="📈", url_path="scanner")
 PAGES["news"] = st.Page(news, title="News", icon="📰", url_path="news")
 PAGES["chart"] = st.Page(chart, title="Chart", icon="📈", url_path="chart")
 
-nav = st.navigation({"Futures & Options": [PAGES["fno"]],
+nav = st.navigation({"Futures & Options": [PAGES["smart"], PAGES["fno"]],
                      "Stocks": [PAGES["stocks"], PAGES["scanner"], PAGES["indices"]],
                      "Market": [PAGES["chart"], PAGES["news"]]}, position="sidebar")
 sidebar.render(refresh())

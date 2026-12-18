@@ -214,6 +214,8 @@ class Engine:
         self._sma_base: Dict[str, tuple] = {}  # symbol -> (date, last 19 completed daily closes)
         self.lock = threading.RLock()
         self.cash = CashMarket(self)
+        from .smart import Smart
+        self.smart = Smart(self)  # momentum leaders + opening-range breakout (live/smart.py)
         from .scan import Scanner
         self.scanner = Scanner(self)  # RSI 60 / MACD signal-zero scanner (live/scan.py)
         self._load_events()
@@ -222,6 +224,7 @@ class Engine:
     def start(self):
         threading.Thread(target=self._seed, daemon=True, name="seed").start()
         threading.Thread(target=self._eval_loop, daemon=True, name="eval").start()
+        self.smart.start()
         if self.mode != "demo":
             threading.Thread(target=self._watchdog, daemon=True, name="watchdog").start()
 
