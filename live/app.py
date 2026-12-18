@@ -12,15 +12,21 @@ ASSETS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "assets")
 st.set_page_config(page_title="Stock Market", page_icon=os.path.join(ASSETS, "icon.svg"), layout="wide")
 st.logo(os.path.join(ASSETS, "logo.svg"), icon_image=os.path.join(ASSETS, "icon.svg"), size="large")
 
-from live import page_chart, page_fno, page_indices, page_news, page_scanner, page_smart, page_stocks  # noqa: E402
+from live import page_fno, page_home, page_indices, page_news, page_scanner, page_search, page_settings, page_smart, page_stocks  # noqa: E402
 from live import chartview, sidebar  # noqa: E402
 from live.ui import PAGES, inject_css  # noqa: E402
 
 inject_css()
+import uuid  # noqa: E402
+st.session_state["_run_id"] = uuid.uuid4().hex  # one page header per run (pages can show other pages inside them)
 
 
 def refresh() -> int:
     return st.session_state.get("refresh", 10)
+
+
+def home():
+    page_home.render(refresh())
 
 
 def fno():
@@ -32,36 +38,39 @@ def smart():
 
 
 def stocks():
-    page_stocks.render(refresh())
+    from live.ui import header
+    header("📊 Stocks", refresh())
+    view = st.segmented_control("View", ["Momentum", "RSI & MACD Scanner"], default="Momentum", key="stocks_view",
+                                label_visibility="collapsed") or "Momentum"
+    (page_stocks if view == "Momentum" else page_scanner).render(refresh())
 
 
-def indices():
+def search():
+    page_search.render(refresh())
+
+
+def momentum():
     page_indices.render(refresh())
-
-
-def scanner():
-    page_scanner.render(refresh())
 
 
 def news():
     page_news.render(refresh())
 
 
-def chart():
-    page_chart.render(refresh())
+def settings():
+    page_settings.render(refresh())
 
 
-PAGES["smart"] = st.Page(smart, title="Smart Picks", icon="🧠", url_path="smart", default=True)
-PAGES["fno"] = st.Page(fno, title="F&O Live", icon="⚡", url_path="fno")
-PAGES["stocks"] = st.Page(stocks, title="Stock Momentum", icon="🚀", url_path="stocks")
-PAGES["indices"] = st.Page(indices, title="Index Movers", icon="🧭", url_path="indices")
-PAGES["scanner"] = st.Page(scanner, title="RSI & MACD Scanner", icon="📈", url_path="scanner")
+PAGES["home"] = st.Page(home, title="Home", icon="🏠", url_path="home", default=True)
+PAGES["smart"] = st.Page(smart, title="Smart", icon="🧠", url_path="smart")
+PAGES["fno"] = st.Page(fno, title="F&O", icon="⚡", url_path="fno")
+PAGES["stocks"] = st.Page(stocks, title="Stocks", icon="📊", url_path="stocks")
+PAGES["search"] = st.Page(search, title="Search", icon="🔎", url_path="search")
+PAGES["momentum"] = st.Page(momentum, title="Momentum", icon="🧭", url_path="indices")
 PAGES["news"] = st.Page(news, title="News", icon="📰", url_path="news")
-PAGES["chart"] = st.Page(chart, title="Chart", icon="📈", url_path="chart")
+PAGES["settings"] = st.Page(settings, title="Settings", icon="⚙️", url_path="settings")
 
-nav = st.navigation({"Futures & Options": [PAGES["smart"], PAGES["fno"]],
-                     "Stocks": [PAGES["stocks"], PAGES["scanner"], PAGES["indices"]],
-                     "Market": [PAGES["chart"], PAGES["news"]]}, position="sidebar")
+nav = st.navigation(list(PAGES.values()), position="top")
 sidebar.render(refresh())
 
 # Clicking a stock anywhere opens its chart: tables set _chart_sym, HTML links use ?chart=SYMBOL

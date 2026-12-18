@@ -1,4 +1,4 @@
-"""Sidebar shown on every page: status, buying-zone alerts, and settings (collapsed)."""
+"""Left panel on every page (Kite-style): indices, the watchlist, and buy/sell-zone alerts. Settings are on their own page."""
 import json
 
 import pandas as pd
@@ -6,7 +6,8 @@ import streamlit as st
 import streamlit.components.v1 as components
 
 from live.indicators import MACD_RULES
-from live.ui import chart_link
+from live import watchlist
+from live.ui import chart_link, quote, all_symbols
 from live.ui import AMBER, GREEN, MUTED, RED, engine
 
 # Runs inside Streamlit's same-origin component iframe and uses the parent page's window, so the sound and
@@ -113,6 +114,42 @@ def render(refresh: int):
 
     with st.sidebar:
         @st.fragment(run_every=refresh)
+        def market_panel():
+            cells = []
+            for name, label in (("NIFTY 50", "NIFTY 50"), ("NIFTY BANK", "BANK NIFTY"),
+                                ("NIFTY FINANCIAL SERVICES", "FIN NIFTY"), ("INDIA VIX", "INDIA VIX")):
+                r = engine.cash.index_row(name)
+                if r:
+                    chg = float(r.get("percentChange") or 0)
+                    cells.append(f"<div>{label}<b>{float(r.get('last') or 0):,.2f} "
+                                 f"<span style='color:{GREEN if chg >= 0 else RED};font-size:.72rem'>{chg:+.2f}%</span></b></div>")
+            if cells:
+                st.markdown(f"<div class='idx'>{''.join(cells)}</div>", unsafe_allow_html=True)
+            items = watchlist.load()
+            rows = []
+            for sym in items:
+                q = quote(sym)
+                ltp, chg = q["ltp"], q["chg"]
+                c = MUTED if chg is None else GREEN if chg >= 0 else RED
+                rows.append(f"<div class='wl'><span class='n'>{chart_link(sym)}</span><span class='p'>"
+                            f"{'—' if not ltp else f'{ltp:,.2f}'}<span class='c' style='color:{c}'>"
+                            f"{'' if chg is None else f'{chg:+.2f}%'}</span></span></div>")
+            st.markdown(f"**Watchlist** <span style='color:{MUTED}'>· {len(items)}</span>" + "".join(rows),
+                        unsafe_allow_html=True)
+
+        market_panel()
+        names = all_symbols()
+        if names:
+            def _toggle():
+                if st.session_state.get("wl_pick"):
+                    watchlist.toggle(st.session_state["wl_pick"])
+                    st.session_state["wl_pick"] = ""
+            st.selectbox("Add or remove a stock", [""] + names, key="wl_pick", label_visibility="collapsed",
+                         on_change=_toggle, format_func=lambda s: "＋ Add / remove a stock…" if not s else
+                         (f"★ {s} (remove)" if s in watchlist.load() else s))
+        st.divider()
+
+        @st.fragment(run_every=refresh)
         def live_panel():
             picks = getattr(engine, "picks", None)
             alerts = [a for a in (picks.alerts if picks else [])
@@ -169,37 +206,4 @@ def render(refresh: int):
                 st.markdown(ZONE_HELP)
 
         live_panel()
-
-        with st.expander("⚙️ Settings"):
-            st.toggle("Alerts", key="alerts_on")
-            st.toggle("Sound", key="alert_sound")
-            st.toggle("Desktop notifications", key="alert_desktop")
-            if ss["alert_desktop"]:
-                components.html(_PERMISSION, height=38)
-            st.toggle("Show selling zone (shorts)", key="alert_shorts")
-            st.divider()
-            st.select_slider("Refresh every", [5, 10, 30, 60], value=10, format_func=lambda s: f"{s}s", key="refresh")
-            st.divider()
-            st.caption("**F&O thresholds** (all pages and all open tabs)")
-            engine.settings["price_pct"] = st.number_input("Day move ≥ %", 0.1, 20.0,
-                                                           float(engine.settings["price_pct"]), 0.1)
-            engine.settings["oi_pct"] = st.number_input("Futures OI rise ≥ %", 0.1, 100.0,
-                                                        float(engine.settings["oi_pct"]), 0.5)
-            rules = {k: v[1] for k, v in MACD_RULES.items()}
-            cur = engine.settings.get("macd_rule", "today0")
-            engine.settings["macd_rule"] = st.radio(
-                "MACD rule", list(rules), format_func=rules.get,
-                index=list(rules).index(cur) if cur in rules else 0,
-                help="MACD line = 12 EMA − 26 EMA; signal line = 9-period EMA of the MACD line. Crossing above 0 "
-                     "gives BUY, below 0 gives SELL. 'MACD crosses signal line' is the earliest, fastest turn.")
-            engine.settings["cross_within"] = st.slider("MACD cross within last N candles", 1, 8,
-                                                        int(engine.settings["cross_within"]))
-            engine.settings["use_rsi"] = st.toggle("Require 15m RSI ≥ level (≤ 100 − level for SELL) · signals and Ready picks",
-                                                   bool(engine.settings.get("use_rsi", True)))
-            if engine.settings["use_rsi"]:
-                engine.settings["rsi_level"] = st.slider("RSI level", 50, 80, int(engine.settings.get("rsi_level", 60)))
-            engine.settings["use_sma"] = st.toggle("Require LTP above SMA 20D (below for SELL) · signals and Ready picks",
-                                                   bool(engine.settings.get("use_sma", True)))
-        from live.ui import restart_control
-        restart_control("side_restart")
         st.caption("Stock Market · Created by Saket ❤️ · signals only, no orders")

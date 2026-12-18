@@ -25,6 +25,25 @@ def inject_css():
     .card .lbl {font-size:.72rem; color:#94a3b8; text-transform:uppercase; letter-spacing:.04em; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
     .card .val {font-size:clamp(1rem, 1.5vw, 1.45rem); font-weight:700; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
     .card .sub {font-size:.85rem; margin-top:2px}
+    /* signal cards (Smart, Home) */
+    .scard {border:1px solid rgba(148,163,184,.22); border-radius:14px; padding:12px 14px; margin-bottom:12px;
+            background:rgba(148,163,184,.05)}
+    .scard .top {display:flex; align-items:center; gap:8px; flex-wrap:wrap}
+    .scard .sym {font-size:1.05rem; font-weight:700}
+    .scard .res {margin-left:auto; font-weight:700}
+    .scard .kv {display:grid; grid-template-columns:repeat(4, 1fr); gap:4px 10px; margin-top:8px}
+    .scard .kv div {font-size:.72rem; color:#94a3b8} .scard .kv b {display:block; font-size:.92rem; color:inherit}
+    .scard .foot {font-size:.78rem; color:#94a3b8; margin-top:6px}
+    .pill {display:inline-block; padding:2px 8px; border-radius:6px; font-size:.72rem; font-weight:700}
+    .pill.buy {background:#16a34a; color:#fff} .pill.sell {background:#dc2626; color:#fff}
+    .pill.info {background:rgba(59,130,246,.15); color:#3b82f6} .pill.mut {background:rgba(148,163,184,.15); color:#94a3b8}
+    /* watchlist panel (sidebar) */
+    .wl {display:flex; justify-content:space-between; align-items:baseline; padding:6px 2px;
+         border-bottom:1px solid rgba(148,163,184,.14); font-size:.86rem}
+    .wl .n {font-weight:600} .wl .p {text-align:right} .wl .c {font-size:.74rem; display:block}
+    .idx {display:grid; grid-template-columns:1fr 1fr; gap:6px; margin-bottom:6px}
+    .idx div {border:1px solid rgba(148,163,184,.2); border-radius:8px; padding:5px 7px; font-size:.72rem; color:#94a3b8}
+    .idx b {display:block; font-size:.86rem; color:var(--text-color, inherit)}
     .cond {display:inline-block; padding:4px 10px; border-radius:8px; margin:2px 4px 2px 0; font-size:.82rem; font-weight:600}
     .cond.ok {background:rgba(34,197,94,.16); color:#22c55e}
     .cond.no {background:rgba(148,163,184,.12); color:#94a3b8}
@@ -135,7 +154,25 @@ def table(rows, extra=()):
     return df
 
 
+def quote(sym: str) -> dict:
+    """LTP / change for any stock: the F&O feed first, then the cash-market quotes."""
+    st_ = engine.stocks.get(sym)
+    if st_ is not None and st_.ltp:
+        prev = st_.prev_close or 0
+        return {"ltp": st_.ltp, "chg": (st_.ltp / prev - 1) * 100 if prev else None}
+    q = engine.cash.quotes.get(sym) or {}
+    ltp, prev = q.get("ltp"), q.get("prev_close")
+    return {"ltp": ltp, "chg": (ltp / prev - 1) * 100 if ltp and prev else None}
+
+
+def all_symbols() -> list:
+    return sorted(set(engine.cash.symbols) | set(engine.stocks))
+
+
 def header(title: str, refresh: int):
+    if st.session_state.get("_hdr_run") == st.session_state.get("_run_id"):
+        return  # a page that shows another page inside it draws one header
+    st.session_state["_hdr_run"] = st.session_state.get("_run_id")
     @st.fragment(run_every=refresh)
     def _header():
         last = f"last tick {engine.last_tick:%H:%M:%S}" if engine.last_tick is not None else "no ticks yet"
