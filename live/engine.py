@@ -46,6 +46,23 @@ RECONNECT_GAP = 180       # wait at least this long between reconnect attempts
 MAX_RECONNECTS = 3        # then restart the whole app (Docker restarts it: restart: unless-stopped)
 FRESH_START = (9, 0)      # weekdays: an app running since an earlier day restarts at 09:00 IST
 IN_DOCKER = os.path.exists("/.dockerenv")
+RETRY_FILE = os.path.join(CFG.data_dir, "startup_retry.json")  # failed startups today, kept across restarts
+RETRY_MAX_WAIT = 15 * 60  # a failed startup retries after 1, 2, 4, 8 then every 15 minutes
+
+
+def startup_failures(today: date) -> int:
+    """Failed startups so far today (the count survives the restarts between tries)."""
+    try:
+        with open(RETRY_FILE) as f:
+            d = json.load(f)
+        return int(d.get("count", 0)) if d.get("date") == today.isoformat() else 0
+    except (OSError, ValueError):
+        return 0
+
+
+def retry_wait(failures: int) -> int:
+    """Seconds before retrying after the n-th failed startup today: 1, 2, 4, 8, then 15 minutes."""
+    return min(60 * 2 ** max(failures - 1, 0), RETRY_MAX_WAIT)
 
 
 def market_open(t: pd.Timestamp) -> bool:
@@ -224,8 +241,17 @@ class Engine:
                 self._seed_live()
             self.status = "live" if self.mode != "demo" else "demo"
             self.progress = {"step": "", "done": 0, "total": 0}
+            if os.path.exists(RETRY_FILE):
+                os.remove(RETRY_FILE)
         except Exception as e:
             self.status = "error"
+            self._failed_at = time.time()
+            self._fail_count = startup_failures(now_ist().date()) + 1
+            try:
+                with open(RETRY_FILE, "w") as f:
+                    json.dump({"date": now_ist().date().isoformat(), "count": self._fail_count}, f)
+            except OSError:
+                pass
             self._err(f"Startup failed: {e}")
 
     # ------------------------------------------------------------------ live broker feed
@@ -421,6 +447,14 @@ class Engine:
         os._exit(3)  # Docker brings the container back with a fresh login and today's data
 
     def _watch_once(self, now: pd.Timestamp):
+        if self.status == "error" and IN_DOCKER and hasattr(self, "_failed_at"):
+            # startup failed (e.g. no network at 09:00): restart and try again, waiting longer after each failure
+            wait = retry_wait(self._fail_count)
+            left = wait - (time.time() - self._failed_at)
+            if left <= 0:
+                return self._restart_app(f"startup failed {self._fail_count}x today, trying again")
+            self.watchdog["state"] = f"startup failed, retrying in {int(left // 60)}m {int(left % 60)}s"
+            return
         if self.status != "live" or not hasattr(self, "_stream_tokens"):
             self.watchdog["state"] = "waiting for startup"
             return
